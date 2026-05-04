@@ -10,6 +10,7 @@ import PostDetail from "./pages/PostDetail";
 import PostForm from "./pages/PostForm";
 import Profile from "./pages/Profile";
 import MyPage from "./pages/MyPage";
+import Admin from "./pages/Admin";
 
 function Router() {
   return (
@@ -21,6 +22,7 @@ function Router() {
       <Route path="/post/:id" component={PostDetail} />
       <Route path="/profile" component={Profile} />
       <Route path="/mypage" component={MyPage} />
+      <Route path="/admin" component={Admin} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />
     </Switch>

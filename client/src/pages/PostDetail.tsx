@@ -63,7 +63,7 @@ export default function PostDetail() {
   );
   const { data: applicationList } = trpc.application.listByPost.useQuery(
     { postId },
-    { enabled: isAuthenticated && data?.post.authorId === user?.id }
+    { enabled: isAuthenticated && (data?.post.authorId === user?.id || user?.role === "admin") }
   );
 
   const applyMutation = trpc.application.submit.useMutation({
@@ -128,6 +128,8 @@ export default function PostDetail() {
 
   const { post, authorName } = data;
   const isAuthor = user?.id === post.authorId;
+  const isAdmin = user?.role === "admin";
+  const canManage = isAuthor || isAdmin;
   const deadlineDate = post.deadline ? new Date(post.deadline) : null;
   const isExpired = deadlineDate ? deadlineDate < new Date() : false;
   const displayStatus = isExpired ? "마감" : post.status;
@@ -210,7 +212,7 @@ export default function PostDetail() {
 
           {/* Actions */}
           <div className="flex flex-col sm:flex-row gap-3">
-            {isAuthor ? (
+            {canManage ? (
               <>
                 <Link href={`/post/${post.id}/edit`} className="flex-1">
                   <Button variant="outline" className="w-full gap-2">
@@ -264,8 +266,8 @@ export default function PostDetail() {
             )}
           </div>
 
-          {/* 작성자: 신청자 목록 */}
-          {isAuthor && applicationList && applicationList.length > 0 && (
+          {/* 작성자/관리자: 신청자 목록 */}
+          {canManage && applicationList && applicationList.length > 0 && (
             <div className="mt-6 bg-card rounded-2xl border border-border p-6">
               <h2 className="font-black text-lg mb-1 flex items-center gap-2">
                 <ClipboardList className="w-5 h-5 text-primary" />

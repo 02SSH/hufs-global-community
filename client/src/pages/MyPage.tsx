@@ -70,6 +70,12 @@ export default function MyPage() {
             <div>
               <h1 className="text-3xl font-black text-foreground">마이페이지</h1>
               <p className="text-muted-foreground font-light text-sm">{user?.name}님의 활동 현황</p>
+              {user?.openId && (
+                <div className="mt-2 p-2 bg-muted rounded-lg border border-border inline-block">
+                  <p className="text-xs font-semibold text-muted-foreground">내 OpenID (관리자 설정용):</p>
+                  <code className="text-xs font-mono text-primary select-all">{user.openId}</code>
+                </div>
+              )}
             </div>
           </div>
           <div className="flex gap-2">

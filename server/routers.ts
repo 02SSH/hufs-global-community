@@ -16,6 +16,8 @@ import {
   updateApplicationStatus,
   updatePost,
   upsertProfile,
+  getAllUsers,
+  deleteUser,
 } from "./db";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -242,6 +244,30 @@ export const appRouter = router({
           throw new TRPCError({ code: "FORBIDDEN", message: "처리 권한이 없습니다." });
         }
         return updateApplicationStatus(input.applicationId, input.status);
+      }),
+  }),
+
+  // ─── Admin ───────────────────────────────────────────────────────────────────
+
+  admin: router({
+    listUsers: protectedProcedure.query(async ({ ctx }) => {
+      if (ctx.user.role !== "admin") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "관리자 권한이 필요합니다." });
+      }
+      return getAllUsers();
+    }),
+
+    deleteUser: protectedProcedure
+      .input(z.object({ userId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "관리자 권한이 필요합니다." });
+        }
+        if (input.userId === ctx.user.id) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "본인은 삭제할 수 없습니다." });
+        }
+        await deleteUser(input.userId);
+        return { success: true };
       }),
   }),
 });
