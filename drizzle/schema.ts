@@ -48,6 +48,7 @@ export const posts = pgTable("posts", {
   capacity: integer("capacity").notNull().default(10),
   deadline: timestamp("deadline"),
   keywords: text("keywords"), // JSON 배열 문자열 e.g. '["프로그래밍","AI"]'
+  meetingType: varchar("meetingType", { length: 50 }).$type<"온라인" | "오프라인" | "온오프라인" | "미정">().default("미정").notNull(),
   status: varchar("status", { length: 20 }).$type<"모집중" | "마감">().default("모집중").notNull(),
   viewCount: integer("viewCount").default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

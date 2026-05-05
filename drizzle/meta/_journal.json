@@ -8,6 +8,13 @@
       "when": 1776102472813,
       "tag": "0000_flippant_kid_colt",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1777986418219,
+      "tag": "0001_lazy_demogoblin",
+      "breakpoints": true
     }
   ]
 }

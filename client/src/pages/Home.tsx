@@ -16,9 +16,11 @@ export default function Home() {
   const { user, isAuthenticated } = useAuth();
 
   const [selectedCategory, setSelectedCategory] = useState<"전체" | "동아리" | "학회" | "스터디">("전체");
+  const [selectedKeyword, setSelectedKeyword] = useState<string | undefined>(undefined);
 
   const { data: latestPosts } = trpc.post.list.useQuery({
     category: selectedCategory === "전체" ? undefined : selectedCategory,
+    keyword: selectedKeyword,
     status: "모집중",
     limit: 12,
     sort: "latest",
@@ -87,7 +89,10 @@ export default function Home() {
             {(["전체", "동아리", "학회", "스터디"] as const).map((cat) => (
               <button
                 key={cat}
-                onClick={() => setSelectedCategory(cat)}
+                onClick={() => {
+                  setSelectedCategory(cat);
+                  setSelectedKeyword(undefined); // Reset keyword when changing category
+                }}
                 className={`whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold transition-colors ${
                   selectedCategory === cat
                     ? "bg-primary text-primary-foreground shadow-sm"
@@ -100,14 +105,19 @@ export default function Home() {
           </div>
         </div>
         
-        {/* Popular/Interested Keywords Chips */}
         <div className="flex flex-wrap gap-2">
           {displayKeywords.map((kw) => (
-            <Link key={kw} href={`/board?keyword=${kw}`}>
-              <button className="px-3 py-1.5 rounded-xl border border-border bg-card text-xs font-semibold text-muted-foreground hover:border-primary/50 hover:text-primary transition-colors">
-                # {kw}
-              </button>
-            </Link>
+            <button
+              key={kw}
+              onClick={() => setSelectedKeyword(selectedKeyword === kw ? undefined : kw)}
+              className={`px-3 py-1.5 rounded-xl border transition-all text-xs font-semibold ${
+                selectedKeyword === kw
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-primary"
+              }`}
+            >
+              # {kw}
+            </button>
           ))}
         </div>
       </section>

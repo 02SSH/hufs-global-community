@@ -42,6 +42,7 @@ const postCreateInput = z.object({
   capacity: z.number().int().min(1).max(999),
   deadline: z.string().optional(), // ISO string
   keywords: z.array(z.string().max(30)).max(10).optional(),
+  meetingType: z.enum(["온라인", "오프라인", "온오프라인", "미정"]).optional(),
 });
 
 const postUpdateInput = postCreateInput.partial().extend({
@@ -125,6 +126,7 @@ export const appRouter = router({
           capacity: input.capacity,
           deadline: input.deadline ? new Date(input.deadline) : null,
           keywords: input.keywords ? JSON.stringify(input.keywords) : null,
+          meetingType: input.meetingType,
         });
       }),
 

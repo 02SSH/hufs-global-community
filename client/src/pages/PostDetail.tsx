@@ -141,196 +141,202 @@ export default function PostDetail() {
 
   return (
     <Layout>
-      <div className="container py-8">
-        <div className="max-w-3xl mx-auto">
-          {/* Back */}
+      <div className="container py-12">
+        <div className="max-w-6xl mx-auto">
+          {/* Back Button */}
           <Link href="/board">
-            <Button variant="ghost" size="sm" className="gap-1.5 mb-6 text-muted-foreground">
-              <ArrowLeft className="w-4 h-4" />
-              게시판으로
+            <Button variant="ghost" size="sm" className="gap-2 mb-8 text-muted-foreground hover:text-foreground p-0">
+              <ArrowLeft className="w-5 h-5" />
+              <span className="text-base font-medium">전체 목록으로</span>
             </Button>
           </Link>
 
-          {/* Header */}
-          <div className="bg-card rounded-2xl border border-border p-6 mb-4">
-            <div className="flex items-center gap-2 mb-4">
-              <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${CATEGORY_STYLES[post.category]}`}>
-                {post.category}
-              </span>
-              <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${displayStatus === "모집중" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
-                {displayStatus}
-              </span>
-            </div>
-
-            <h1 className="text-2xl font-black text-foreground mb-4">{post.title}</h1>
-
-            <div className="flex flex-wrap gap-4 text-sm text-muted-foreground mb-4">
-              <span className="flex items-center gap-1.5">
-                <Users className="w-4 h-4" />
-                모집 인원 {post.capacity}명
-              </span>
-              {deadlineDate && (
-                <span className="flex items-center gap-1.5">
-                  <Calendar className="w-4 h-4" />
-                  {deadlineDate.toLocaleDateString("ko-KR")} 마감
-                </span>
-              )}
-              <span className="flex items-center gap-1.5">
-                <Eye className="w-4 h-4" />
-                조회 {post.viewCount}
-              </span>
-            </div>
-
-            {parsedKeywords.length > 0 && (
-              <div className="flex items-center gap-2 flex-wrap">
-                <Tag className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                {parsedKeywords.map((kw) => (
-                  <span key={kw} className="text-xs bg-muted text-muted-foreground px-2 py-1 rounded-lg">
-                    {kw}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="flex items-center justify-between mt-4 pt-4 border-t border-border">
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-muted-foreground">작성자:</span>
-                <span className="font-medium text-foreground text-sm">{authorName ?? "익명"}</span>
-              </div>
-              <span className="text-xs text-muted-foreground">
-                {new Date(post.createdAt).toLocaleDateString("ko-KR")}
-              </span>
-            </div>
-          </div>
-
-          {/* Content */}
-          <div className="bg-card rounded-2xl border border-border p-6 mb-4">
-            <div className="prose prose-sm max-w-none text-foreground whitespace-pre-wrap leading-relaxed">
-              {post.content}
-            </div>
-          </div>
-
-          {/* Actions */}
-          <div className="flex flex-col sm:flex-row gap-3">
-            {canManage ? (
-              <>
-                <Link href={`/post/${post.id}/edit`} className="flex-1">
-                  <Button variant="outline" className="w-full gap-2">
-                    <Pencil className="w-4 h-4" />
-                    수정하기
-                  </Button>
-                </Link>
-                <Button
-                  variant="outline"
-                  className="flex-1 gap-2 text-destructive border-destructive/30 hover:bg-destructive/10"
-                  onClick={() => setDeleteDialogOpen(true)}
-                >
-                  <Trash2 className="w-4 h-4" />
-                  삭제하기
-                </Button>
-              </>
-            ) : isAuthenticated ? (
-              myApplication ? (
-                <div className="flex-1 flex items-center gap-3 bg-card rounded-xl border border-border p-4">
-                  <CheckCircle className="w-5 h-5 text-primary flex-shrink-0" />
-                  <div>
-                    <p className="font-semibold text-sm">신청 완료</p>
-                    <p className="text-xs text-muted-foreground">
-                      현재 상태:{" "}
-                      <span className={`font-semibold ${
-                        myApplication.status === "수락" ? "text-green-600" :
-                        myApplication.status === "거절" ? "text-red-500" : "text-amber-600"
-                      }`}>
-                        {myApplication.status}
-                      </span>
-                    </p>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
+            {/* Left Column: Content */}
+            <div className="lg:col-span-2 space-y-10">
+              {/* Title Section */}
+              <div>
+                <h1 className="text-3xl md:text-4xl font-black text-foreground mb-6 leading-tight">
+                  {post.title}
+                </h1>
+                
+                <div className="flex items-center justify-between py-4 border-b border-border">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary">
+                      {authorName?.[0] ?? "U"}
+                    </div>
+                    <div>
+                      <p className="font-bold text-foreground leading-none mb-1">{authorName ?? "익명"}</p>
+                      <p className="text-xs text-muted-foreground">{new Date(post.createdAt).toLocaleDateString("ko-KR")}</p>
+                    </div>
+                  </div>
+                  
+                  <div className="flex items-center gap-4 text-muted-foreground">
+                    <span className="flex items-center gap-1 text-sm">
+                      <Eye className="w-4 h-4" />
+                      {post.viewCount}
+                    </span>
                   </div>
                 </div>
-              ) : displayStatus === "마감" ? (
-                <Button disabled className="flex-1">마감된 모집입니다</Button>
-              ) : (
-                <Button
-                  className="flex-1 font-semibold"
-                  onClick={() => setApplyDialogOpen(true)}
-                >
-                  신청하기
-                </Button>
-              )
-            ) : (
-              <Button
-                className="flex-1 font-semibold"
-                onClick={() => (window.location.href = getLoginUrl())}
-              >
-                로그인 후 신청하기
-              </Button>
-            )}
-          </div>
+              </div>
 
-          {/* 작성자/관리자: 신청자 목록 */}
-          {canManage && applicationList && applicationList.length > 0 && (
-            <div className="mt-6 bg-card rounded-2xl border border-border p-6">
-              <h2 className="font-black text-lg mb-1 flex items-center gap-2">
-                <ClipboardList className="w-5 h-5 text-primary" />
-                신청자 목록
-                {pendingCount > 0 && (
-                  <span className="text-xs bg-primary text-primary-foreground px-2 py-0.5 rounded-full font-semibold">
-                    대기 {pendingCount}
-                  </span>
-                )}
-              </h2>
-              <p className="text-sm text-muted-foreground mb-4">총 {applicationList.length}명이 신청했습니다</p>
-              <div className="space-y-3">
-                {applicationList.map(({ application, applicantName }) => (
-                  <div
-                    key={application.id}
-                    className="flex items-start justify-between gap-4 p-4 bg-muted/50 rounded-xl"
+              {/* Body Content */}
+              <div>
+                <h2 className="text-xl font-bold text-foreground mb-6">프로젝트/스터디 소개</h2>
+                <div className="prose prose-slate max-w-none text-foreground whitespace-pre-wrap leading-relaxed text-lg">
+                  {post.content}
+                </div>
+              </div>
+
+              {/* Admin/Author Actions */}
+              {canManage && (
+                <div className="flex gap-3 pt-6">
+                  <Link href={`/post/${post.id}/edit`} className="flex-1">
+                    <Button variant="outline" className="w-full gap-2 font-semibold">
+                      <Pencil className="w-4 h-4" />
+                      수정하기
+                    </Button>
+                  </Link>
+                  <Button
+                    variant="outline"
+                    className="flex-1 gap-2 text-destructive border-destructive/20 hover:bg-destructive/5 font-semibold"
+                    onClick={() => setDeleteDialogOpen(true)}
                   >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="font-semibold text-sm">{applicantName ?? "익명"}</span>
-                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                          application.status === "수락" ? "bg-green-100 text-green-700" :
-                          application.status === "거절" ? "bg-red-100 text-red-600" :
-                          "bg-amber-100 text-amber-700"
-                        }`}>
-                          {application.status}
-                        </span>
+                    <Trash2 className="w-4 h-4" />
+                    삭제하기
+                  </Button>
+                </div>
+              )}
+
+              {/* Applicant List (for Author/Admin) */}
+              {canManage && applicationList && applicationList.length > 0 && (
+                <div className="mt-12 pt-12 border-t border-border">
+                  <h2 className="font-black text-xl mb-6 flex items-center gap-2">
+                    <ClipboardList className="w-6 h-6 text-primary" />
+                    신청자 목록
+                    <span className="text-sm bg-primary/10 text-primary px-2.5 py-0.5 rounded-full">
+                      {applicationList.length}
+                    </span>
+                  </h2>
+                  <div className="grid gap-4">
+                    {applicationList.map(({ application, applicantName }) => (
+                      <div
+                        key={application.id}
+                        className="p-5 bg-card rounded-2xl border border-border flex items-start justify-between gap-4"
+                      >
+                        <div className="flex-1">
+                          <div className="flex items-center gap-3 mb-2">
+                            <span className="font-bold">{applicantName ?? "익명"}</span>
+                            <Badge variant={application.status === "수락" ? "default" : application.status === "거절" ? "destructive" : "outline"} className="text-[10px]">
+                              {application.status}
+                            </Badge>
+                          </div>
+                          <p className="text-sm text-muted-foreground">{application.introduction}</p>
+                        </div>
+                        {application.status === "대기중" && (
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              className="bg-green-600 hover:bg-green-700 text-xs h-8"
+                              onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "수락" })}
+                              disabled={updateStatusMutation.isPending}
+                            >
+                              수락
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="text-red-500 hover:text-red-600 hover:bg-red-50 text-xs h-8"
+                              onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "거절" })}
+                              disabled={updateStatusMutation.isPending}
+                            >
+                              거절
+                            </Button>
+                          </div>
+                        )}
                       </div>
-                      {application.introduction && (
-                        <p className="text-sm text-muted-foreground line-clamp-2">
-                          {application.introduction}
-                        </p>
-                      )}
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {new Date(application.createdAt).toLocaleDateString("ko-KR")} 신청
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Right Column: Sticky Sidebar */}
+            <div className="lg:col-span-1">
+              <div className="sticky top-28 space-y-6">
+                {/* Info Card */}
+                <div className="bg-card rounded-3xl border border-border p-8 shadow-sm">
+                  <div className="grid grid-cols-2 gap-y-6 gap-x-4 mb-8 text-sm">
+                    <div>
+                      <p className="text-muted-foreground font-medium mb-1">모집 구분</p>
+                      <p className="font-bold text-foreground">{post.category}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground font-medium mb-1">진행 방식</p>
+                      <p className="font-bold text-foreground">{(post as any).meetingType ?? "미정"}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground font-medium mb-1">모집 인원</p>
+                      <p className="font-bold text-foreground">{post.capacity}명</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground font-medium mb-1">마감 일정</p>
+                      <p className="font-bold text-foreground">
+                        {deadlineDate ? deadlineDate.toLocaleDateString("ko-KR") : "상시모집"}
                       </p>
                     </div>
-                    {application.status === "대기중" && (
-                      <div className="flex gap-2 flex-shrink-0">
-                        <Button
-                          size="sm"
-                          className="text-xs h-8 bg-green-600 hover:bg-green-700"
-                          onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "수락" })}
-                          disabled={updateStatusMutation.isPending}
-                        >
-                          수락
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-xs h-8 text-red-500 border-red-200 hover:bg-red-50"
-                          onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "거절" })}
-                          disabled={updateStatusMutation.isPending}
-                        >
-                          거절
-                        </Button>
-                      </div>
-                    )}
                   </div>
-                ))}
+
+                  <div className="mb-8">
+                    <p className="text-muted-foreground text-sm font-medium mb-3">기술 스택/키워드</p>
+                    <div className="flex flex-wrap gap-2">
+                      {parsedKeywords.length > 0 ? (
+                        parsedKeywords.map((kw) => (
+                          <span key={kw} className="px-3 py-1 bg-secondary/50 text-secondary-foreground rounded-lg text-xs font-semibold border border-border">
+                            {kw}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-sm text-muted-foreground italic">등록된 키워드가 없습니다.</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Apply Button */}
+                  {!isAuthor && (
+                    <div className="space-y-4">
+                      {myApplication ? (
+                        <div className="w-full py-4 bg-primary/5 rounded-2xl border border-primary/20 text-center">
+                          <p className="text-primary font-bold">이미 신청 완료된 모집입니다</p>
+                          <p className="text-xs text-muted-foreground mt-1">상태: {myApplication.status}</p>
+                        </div>
+                      ) : displayStatus === "마감" ? (
+                        <Button disabled className="w-full h-14 rounded-2xl text-lg font-bold">모집 마감</Button>
+                      ) : (
+                        <Button
+                          className="w-full h-14 rounded-2xl text-lg font-bold shadow-lg shadow-primary/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                          onClick={() => (isAuthenticated ? setApplyDialogOpen(true) : (window.location.href = getLoginUrl()))}
+                        >
+                          {isAuthenticated ? "신청하기" : "로그인하고 신청하기"}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Author Info Card */}
+                <div className="bg-muted/30 rounded-3xl p-6 flex items-center gap-4 border border-border/50">
+                  <div className="w-12 h-12 rounded-2xl bg-white shadow-sm flex items-center justify-center font-black text-primary text-xl">
+                    {authorName?.[0] ?? "U"}
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground font-medium">모집장</p>
+                    <p className="font-bold text-foreground">{authorName ?? "익명"}</p>
+                  </div>
+                </div>
               </div>
             </div>
-          )}
+          </div>
         </div>
       </div>
 

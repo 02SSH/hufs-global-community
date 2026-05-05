@@ -13,8 +13,10 @@ import { ArrowLeft, Plus, X } from "lucide-react";
 import { Link } from "wouter";
 
 type Category = "동아리" | "학회" | "스터디";
+type MeetingType = "온라인" | "오프라인" | "온오프라인" | "미정";
 
 const CATEGORY_OPTIONS: Category[] = ["동아리", "학회", "스터디"];
+const MEETING_OPTIONS: MeetingType[] = ["온라인", "오프라인", "온오프라인", "미정"];
 
 const SUGGESTED_KEYWORDS = [
   "프로그래밍", "AI", "데이터분석", "디자인", "영어", "일본어", "중국어",
@@ -34,6 +36,7 @@ export default function PostForm() {
   const [content, setContent] = useState("");
   const [capacity, setCapacity] = useState(10);
   const [deadline, setDeadline] = useState("");
+  const [meetingType, setMeetingType] = useState<MeetingType>("미정");
   const [keywords, setKeywords] = useState<string[]>([]);
   const [keywordInput, setKeywordInput] = useState("");
 
@@ -49,6 +52,7 @@ export default function PostForm() {
       setTitle(post.title);
       setContent(post.content);
       setCapacity(post.capacity);
+      setMeetingType((post as any).meetingType ?? "미정");
       if (post.deadline) {
         const d = new Date(post.deadline);
         setDeadline(d.toISOString().split("T")[0]);
@@ -103,6 +107,7 @@ export default function PostForm() {
       content: content.trim(),
       capacity,
       deadline: deadline || undefined,
+      meetingType,
       keywords,
     };
     if (isEdit && postId) {
@@ -175,6 +180,27 @@ export default function PostForm() {
                     }`}
                   >
                     {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Meeting Type */}
+            <div className="space-y-2">
+              <Label className="font-semibold">진행 방식 *</Label>
+              <div className="flex gap-2">
+                {MEETING_OPTIONS.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setMeetingType(opt)}
+                    className={`px-5 py-2 rounded-xl text-sm font-semibold border transition-all ${
+                      meetingType === opt
+                        ? "bg-primary/10 text-primary border-primary/30 shadow-sm"
+                        : "bg-card text-muted-foreground border-border hover:bg-muted"
+                    }`}
+                  >
+                    {opt}
                   </button>
                 ))}
               </div>
