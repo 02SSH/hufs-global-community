@@ -13,10 +13,6 @@ import { Link, useLocation } from "wouter";
 import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert } from "lucide-react";
 
 const NAV_LINKS = [
-  { href: "/board", label: "모집 게시판", icon: BookOpen },
-];
-
-const NAV_LINKS = [
   { href: "/board", label: "전체 게시판", icon: BookOpen },
 ];
 
