@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { Button } from "@/components/ui/button";
@@ -14,16 +15,14 @@ const POPULAR_KEYWORDS = [
 export default function Home() {
   const { user, isAuthenticated } = useAuth();
 
+  const [selectedCategory, setSelectedCategory] = useState<"전체" | "동아리" | "학회" | "스터디">("전체");
+
   const { data: latestPosts } = trpc.post.list.useQuery({
+    category: selectedCategory === "전체" ? undefined : selectedCategory,
     status: "모집중",
-    limit: 6,
+    limit: 12,
     sort: "latest",
   });
-
-  const { data: recommendedPosts } = trpc.post.recommended.useQuery(
-    { limit: 6 },
-    { enabled: isAuthenticated }
-  );
 
   const { data: profile } = trpc.profile.get.useQuery(undefined, {
     enabled: isAuthenticated,
@@ -85,26 +84,19 @@ export default function Home() {
       <section className="container pb-10">
         <div className="flex items-center justify-between mb-6">
           <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide">
-            <Link href="/board">
-              <button className="whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold bg-primary text-primary-foreground">
-                전체
+            {(["전체", "동아리", "학회", "스터디"] as const).map((cat) => (
+              <button
+                key={cat}
+                onClick={() => setSelectedCategory(cat)}
+                className={`whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold transition-colors ${
+                  selectedCategory === cat
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "bg-muted text-muted-foreground hover:bg-secondary hover:text-secondary-foreground"
+                }`}
+              >
+                {cat}
               </button>
-            </Link>
-            <Link href="/board?category=동아리">
-              <button className="whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold bg-muted text-muted-foreground hover:bg-secondary hover:text-secondary-foreground transition-colors">
-                동아리
-              </button>
-            </Link>
-            <Link href="/board?category=학회">
-              <button className="whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold bg-muted text-muted-foreground hover:bg-secondary hover:text-secondary-foreground transition-colors">
-                학회
-              </button>
-            </Link>
-            <Link href="/board?category=스터디">
-              <button className="whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold bg-muted text-muted-foreground hover:bg-secondary hover:text-secondary-foreground transition-colors">
-                스터디
-              </button>
-            </Link>
+            ))}
           </div>
         </div>
         
@@ -120,58 +112,8 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Recommended Posts (로그인 시) */}
-      {isAuthenticated && recommendedPosts && recommendedPosts.length > 0 && (
-        <section className="container pb-12">
-          <div className="flex items-end justify-between mb-6">
-            <div>
-              <h2 className="text-2xl font-black text-foreground flex items-center gap-2">
-                <Sparkles className="w-6 h-6 text-primary" />
-                추천 스터디 및 프로젝트
-              </h2>
-            </div>
-            <Link href="/board">
-              <Button variant="link" size="sm" className="text-muted-foreground font-bold">
-                전체 보기
-              </Button>
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {recommendedPosts.map((item) => (
-              <PostCard
-                key={item.post.id}
-                id={item.post.id}
-                category={item.post.category}
-                title={item.post.title}
-                authorName={item.authorName}
-                capacity={item.post.capacity}
-                deadline={item.post.deadline}
-                keywords={item.post.keywords}
-                status={item.post.status}
-                createdAt={item.post.createdAt}
-                score={"score" in item ? (item as { score: number }).score : undefined}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Latest Posts */}
+      {/* Unified Posts Grid */}
       <section className="container pb-16">
-        <div className="flex items-end justify-between mb-6">
-          <div>
-            <h2 className="text-2xl font-black text-foreground">
-              신규 등록된 모집글
-            </h2>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link href="/board">
-              <Button variant="link" size="sm" className="text-muted-foreground font-bold p-0">
-                전체 보기
-              </Button>
-            </Link>
-          </div>
-        </div>
         {latestPosts && latestPosts.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {latestPosts.map((item) => (
@@ -192,8 +134,7 @@ export default function Home() {
         ) : (
           <div className="text-center py-16 text-muted-foreground">
             <BookOpen className="w-12 h-12 mx-auto mb-3 opacity-30" />
-            <p className="font-medium">아직 모집 글이 없습니다</p>
-            <p className="text-sm mt-1">첫 번째 모집 글을 작성해보세요!</p>
+            <p className="font-medium">해당 카테고리에 모집 글이 없습니다</p>
             {isAuthenticated && (
               <Link href="/post/new">
                 <Button className="mt-4" size="sm">

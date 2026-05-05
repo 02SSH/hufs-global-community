@@ -12,16 +12,14 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Link, useLocation } from "wouter";
 import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert } from "lucide-react";
 
-const NAV_LINKS = [
-  { href: "/board", label: "전체 게시판", icon: BookOpen },
-];
+
 
 export default function Navbar() {
   const { user, isAuthenticated, logout } = useAuth();
   const [location] = useLocation();
 
   return (
-    <header className="sticky top-0 z-50 bg-card/90 backdrop-blur-md border-b border-border">
+    <header className="sticky top-0 z-50 bg-card/90 backdrop-blur-md">
       <div className="container">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
@@ -32,19 +30,7 @@ export default function Navbar() {
             <span className="hidden sm:block font-black text-foreground text-sm">HUFSquare</span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-1">
-            {NAV_LINKS.map((link) => (
-              <Link key={link.href} href={link.href}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className={`text-sm font-semibold ${location.startsWith("/board") ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}
-                >
-                  {link.label}
-                </Button>
-              </Link>
-            ))}
-          </nav>
+          <nav className="hidden md:flex items-center gap-1"></nav>
 
           {/* Right Actions */}
           <div className="flex items-center gap-2">
