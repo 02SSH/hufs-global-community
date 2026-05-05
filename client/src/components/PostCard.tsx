@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { Calendar, Users, Tag } from "lucide-react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 
 interface PostCardProps {
@@ -49,64 +49,64 @@ export default function PostCard({
 
   return (
     <Link href={`/post/${id}`} className="block no-underline group">
-      <div className="bg-card rounded-2xl border border-border p-5 h-full flex flex-col gap-3 hover:shadow-md hover:border-primary/30 transition-all duration-200 group-hover:-translate-y-0.5">
-        {/* Top row */}
-        <div className="flex items-center justify-between gap-2">
-          <span
-            className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${CATEGORY_STYLES[category] ?? "bg-gray-100 text-gray-600 border-gray-200"}`}
-          >
+      <div className="bg-card rounded-3xl border border-border/80 p-6 h-full flex flex-col gap-4 hover:shadow-xl hover:border-primary/20 hover:-translate-y-1 transition-all duration-300">
+        
+        {/* Top row: Category & Status */}
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-bold text-muted-foreground">
             {category}
           </span>
-          <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_STYLES[displayStatus]}`}>
+          <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${STATUS_STYLES[displayStatus]}`}>
             {displayStatus}
           </span>
         </div>
 
         {/* Title */}
-        <h3 className="font-bold text-foreground text-base leading-snug line-clamp-2 group-hover:text-primary transition-colors">
+        <h3 className="font-extrabold text-foreground text-lg leading-snug line-clamp-2 group-hover:text-primary transition-colors">
           {title}
         </h3>
 
-        {/* Meta */}
-        <div className="flex flex-col gap-1.5 mt-auto">
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1">
-              <Users className="w-3.5 h-3.5" />
-              모집 {capacity}명
+        {/* Keywords */}
+        <div className="flex flex-wrap gap-1.5 mt-1">
+          {parsedKeywords.slice(0, 4).map((kw) => (
+            <span
+              key={kw}
+              className="text-[11px] font-semibold bg-secondary text-secondary-foreground px-2 py-1 rounded-lg"
+            >
+              {kw}
             </span>
-            {deadlineDate && (
-              <span className="flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5" />
-                {deadlineDate.toLocaleDateString("ko-KR", { month: "short", day: "numeric" })} 마감
-              </span>
-            )}
+          ))}
+          {parsedKeywords.length > 4 && (
+            <span className="text-[11px] font-semibold bg-muted text-muted-foreground px-2 py-1 rounded-lg">
+              +{parsedKeywords.length - 4}
+            </span>
+          )}
+        </div>
+
+        {/* Spacer to push bottom section down */}
+        <div className="flex-1" />
+
+        {/* Bottom row: Divider and Author Info */}
+        <div className="pt-4 border-t border-border flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Avatar className="w-6 h-6 border border-border">
+              <AvatarFallback className="text-[10px] bg-primary/10 text-primary font-bold">
+                {authorName ? authorName.charAt(0) : "U"}
+              </AvatarFallback>
+            </Avatar>
+            <span className="text-sm font-semibold text-foreground">
+              {authorName ?? "익명"}
+            </span>
           </div>
 
-          {/* Keywords */}
-          {parsedKeywords.length > 0 && (
-            <div className="flex items-center gap-1 flex-wrap">
-              <Tag className="w-3 h-3 text-muted-foreground flex-shrink-0" />
-              {parsedKeywords.slice(0, 3).map((kw) => (
-                <span
-                  key={kw}
-                  className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded-md"
-                >
-                  {kw}
-                </span>
-              ))}
-              {parsedKeywords.length > 3 && (
-                <span className="text-xs text-muted-foreground">+{parsedKeywords.length - 3}</span>
-              )}
-            </div>
-          )}
-
-          {/* Author */}
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">{authorName ?? "익명"}</span>
+          <div className="text-xs font-medium text-muted-foreground flex items-center gap-2">
             {score !== undefined && score > 0 && (
-              <span className="text-xs text-primary font-semibold bg-primary/10 px-1.5 py-0.5 rounded">
-                ✦ 추천
-              </span>
+              <span className="text-primary bg-primary/10 px-1.5 py-0.5 rounded-md">★ {score}</span>
+            )}
+            {deadlineDate ? (
+              <span>{deadlineDate.toLocaleDateString("ko-KR", { month: "short", day: "numeric" })} 마감</span>
+            ) : (
+              <span>상시모집</span>
             )}
           </div>
         </div>

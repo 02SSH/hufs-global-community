@@ -7,31 +7,8 @@ import PostCard from "@/components/PostCard";
 import { Link } from "wouter";
 import { ArrowRight, Users, GraduationCap, BookOpen, Sparkles } from "lucide-react";
 
-const CATEGORIES = [
-  {
-    key: "동아리",
-    label: "동아리",
-    desc: "다양한 취미와 활동을 함께할 동아리를 찾아보세요",
-    icon: Users,
-    color: "bg-blue-50 border-blue-200 text-blue-700",
-    iconBg: "bg-blue-100",
-  },
-  {
-    key: "학회",
-    label: "학회",
-    desc: "학문적 탐구와 연구를 함께할 학회에 참여하세요",
-    icon: GraduationCap,
-    color: "bg-teal-50 border-teal-200 text-teal-700",
-    iconBg: "bg-teal-100",
-  },
-  {
-    key: "스터디",
-    label: "스터디",
-    desc: "목표를 향해 함께 공부할 스터디 그룹을 모집합니다",
-    icon: BookOpen,
-    color: "bg-pink-50 border-pink-200 text-pink-700",
-    iconBg: "bg-pink-100",
-  },
+const POPULAR_KEYWORDS = [
+  "프론트엔드", "백엔드", "모바일", "기획/디자인", "알고리즘", "어학", "취업/면접", "기타"
 ];
 
 export default function Home() {
@@ -50,107 +27,98 @@ export default function Home() {
 
   return (
     <Layout>
-      {/* Hero Section */}
-      <section className="relative overflow-hidden bg-card border-b border-border">
-        {/* Geometric decorations */}
-        <div className="absolute top-8 right-16 w-48 h-48 rounded-full bg-blue-100/60 blur-2xl pointer-events-none" />
-        <div className="absolute bottom-4 right-32 w-32 h-32 rounded-full bg-pink-100/70 blur-xl pointer-events-none" />
-        <div className="absolute top-16 left-8 w-24 h-24 rounded-full bg-teal-100/50 blur-xl pointer-events-none" />
-
-        <div className="container py-16 md:py-24 relative">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 bg-primary/10 text-primary text-xs font-semibold px-3 py-1.5 rounded-full mb-6">
-              <Sparkles className="w-3.5 h-3.5" />
-              HUFSquare
-            </div>
-            <h1 className="text-4xl md:text-6xl font-black text-foreground leading-tight mb-4">
-              나에게 맞는
-              <br />
-              <span className="text-primary">동아리·학회·스터디</span>
-              <br />
-              찾기
+      {/* Hero Banner Section */}
+      <section className="container pt-6 pb-10">
+        <div className="bg-slate-900 rounded-3xl p-10 md:p-14 relative overflow-hidden flex flex-col md:flex-row items-center justify-between shadow-lg">
+          {/* Decorative gradients */}
+          <div className="absolute top-0 right-0 w-64 h-64 bg-primary/20 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
+          <div className="absolute bottom-0 left-0 w-48 h-48 bg-secondary/20 rounded-full blur-3xl -ml-10 -mb-10 pointer-events-none" />
+          
+          <div className="relative z-10 max-w-xl">
+            <h1 className="text-3xl md:text-5xl font-black text-white leading-tight mb-4">
+              외대생을 위한<br />
+              <span className="text-primary-foreground">스터디·프로젝트</span> 매칭
             </h1>
-            <p className="text-lg text-muted-foreground font-light mb-8 leading-relaxed">
-              관심 키워드 기반 맞춤 추천으로 적은 클릭 수로
-              <br className="hidden sm:block" />
-              원하는 모집 정보를 한눈에 확인하세요.
+            <p className="text-slate-300 text-lg mb-8 font-medium">
+              나와 목표가 같은 팀원들을 HUFSquare에서 빠르게 찾아보세요.
             </p>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex gap-3">
               {isAuthenticated ? (
-                <>
-                  <Link href="/board">
-                    <Button size="lg" className="font-bold gap-2">
-                      모집 게시판 보기
-                      <ArrowRight className="w-4 h-4" />
-                    </Button>
-                  </Link>
-                  <Link href="/post/new">
-                    <Button size="lg" variant="outline" className="font-bold">
-                      모집 글 작성하기
-                    </Button>
-                  </Link>
-                </>
-              ) : (
-                <>
-                  <Button
-                    size="lg"
-                    className="font-bold gap-2"
-                    onClick={() => (window.location.href = getLoginUrl())}
-                  >
-                    시작하기
-                    <ArrowRight className="w-4 h-4" />
+                <Link href="/post/new">
+                  <Button size="lg" className="font-bold rounded-full px-8 bg-primary text-primary-foreground hover:bg-primary/90">
+                    모집 글 작성하기
                   </Button>
-                  <Link href="/board">
-                    <Button size="lg" variant="outline" className="font-bold">
-                      게시판 둘러보기
-                    </Button>
-                  </Link>
-                </>
+                </Link>
+              ) : (
+                <Button
+                  size="lg"
+                  className="font-bold rounded-full px-8 bg-primary text-primary-foreground hover:bg-primary/90"
+                  onClick={() => (window.location.href = getLoginUrl())}
+                >
+                  3초만에 로그인하고 시작하기
+                </Button>
               )}
             </div>
+          </div>
+          
+          <div className="hidden md:flex relative z-10 w-48 h-48 items-center justify-center">
+            <Sparkles className="w-32 h-32 text-primary-foreground opacity-80" />
           </div>
         </div>
       </section>
 
-      {/* Category Cards */}
-      <section className="container py-12">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {CATEGORIES.map((cat) => {
-            const Icon = cat.icon;
-            return (
-              <Link key={cat.key} href={`/board?category=${cat.key}`} className="block no-underline group">
-                <div className={`rounded-2xl border p-6 ${cat.color} transition-all duration-200 hover:shadow-md hover:-translate-y-0.5`}>
-                  <div className={`w-10 h-10 rounded-xl ${cat.iconBg} flex items-center justify-center mb-4`}>
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <h3 className="font-black text-lg mb-1">{cat.label}</h3>
-                  <p className="text-sm font-light opacity-80 leading-snug">{cat.desc}</p>
-                  <div className="flex items-center gap-1 mt-4 text-sm font-semibold">
-                    보러가기 <ArrowRight className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
+      {/* Filter / Keywords Section */}
+      <section className="container pb-10">
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide">
+            <Link href="/board">
+              <button className="whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold bg-primary text-primary-foreground">
+                🔥 전체
+              </button>
+            </Link>
+            <Link href="/board?category=동아리">
+              <button className="whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold bg-muted text-muted-foreground hover:bg-secondary hover:text-secondary-foreground transition-colors">
+                동아리
+              </button>
+            </Link>
+            <Link href="/board?category=학회">
+              <button className="whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold bg-muted text-muted-foreground hover:bg-secondary hover:text-secondary-foreground transition-colors">
+                학회
+              </button>
+            </Link>
+            <Link href="/board?category=스터디">
+              <button className="whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold bg-muted text-muted-foreground hover:bg-secondary hover:text-secondary-foreground transition-colors">
+                스터디
+              </button>
+            </Link>
+          </div>
+        </div>
+        
+        {/* Popular Keywords Chips */}
+        <div className="flex flex-wrap gap-2">
+          {POPULAR_KEYWORDS.map((kw) => (
+            <Link key={kw} href={`/board?search=${kw}`}>
+              <button className="px-3 py-1.5 rounded-xl border border-border bg-card text-xs font-semibold text-muted-foreground hover:border-primary/50 hover:text-primary transition-colors">
+                # {kw}
+              </button>
+            </Link>
+          ))}
         </div>
       </section>
 
       {/* Recommended Posts (로그인 시) */}
       {isAuthenticated && recommendedPosts && recommendedPosts.length > 0 && (
         <section className="container pb-12">
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex items-end justify-between mb-6">
             <div>
               <h2 className="text-2xl font-black text-foreground flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-primary" />
-                {user?.name}님을 위한 추천
+                <Sparkles className="w-6 h-6 text-primary" />
+                추천 스터디 및 프로젝트
               </h2>
-              <p className="text-sm text-muted-foreground font-light mt-1">
-                관심 키워드와 매칭된 모집 글이에요
-              </p>
             </div>
             <Link href="/board">
-              <Button variant="ghost" size="sm" className="gap-1 text-muted-foreground">
-                전체 보기 <ArrowRight className="w-3.5 h-3.5" />
+              <Button variant="link" size="sm" className="text-muted-foreground font-bold">
+                전체 보기
               </Button>
             </Link>
           </div>
@@ -176,18 +144,19 @@ export default function Home() {
 
       {/* Latest Posts */}
       <section className="container pb-16">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-end justify-between mb-6">
           <div>
-            <h2 className="text-2xl font-black text-foreground">최신 모집 글</h2>
-            <p className="text-sm text-muted-foreground font-light mt-1">
-              새롭게 올라온 모집 정보를 확인하세요
-            </p>
+            <h2 className="text-2xl font-black text-foreground">
+              신규 등록된 모집글
+            </h2>
           </div>
-          <Link href="/board">
-            <Button variant="ghost" size="sm" className="gap-1 text-muted-foreground">
-              전체 보기 <ArrowRight className="w-3.5 h-3.5" />
-            </Button>
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link href="/board">
+              <Button variant="link" size="sm" className="text-muted-foreground font-bold p-0">
+                전체 보기
+              </Button>
+            </Link>
+          </div>
         </div>
         {latestPosts && latestPosts.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

@@ -16,10 +16,8 @@ const NAV_LINKS = [
   { href: "/board", label: "모집 게시판", icon: BookOpen },
 ];
 
-const CATEGORY_LINKS = [
-  { href: "/board?category=동아리", label: "동아리", icon: Users },
-  { href: "/board?category=학회", label: "학회", icon: GraduationCap },
-  { href: "/board?category=스터디", label: "스터디", icon: BookOpen },
+const NAV_LINKS = [
+  { href: "/board", label: "전체 게시판", icon: BookOpen },
 ];
 
 export default function Navbar() {
@@ -38,25 +36,13 @@ export default function Navbar() {
             <span className="hidden sm:block font-black text-foreground text-sm">HUFSquare</span>
           </Link>
 
-          {/* Center Nav */}
           <nav className="hidden md:flex items-center gap-1">
             {NAV_LINKS.map((link) => (
               <Link key={link.href} href={link.href}>
                 <Button
                   variant="ghost"
                   size="sm"
-                  className={`text-sm font-medium ${location.startsWith("/board") ? "text-primary bg-accent" : "text-muted-foreground hover:text-foreground"}`}
-                >
-                  {link.label}
-                </Button>
-              </Link>
-            ))}
-            {CATEGORY_LINKS.map((link) => (
-              <Link key={link.href} href={link.href}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-sm font-medium text-muted-foreground hover:text-foreground"
+                  className={`text-sm font-semibold ${location.startsWith("/board") ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}
                 >
                   {link.label}
                 </Button>
@@ -69,9 +55,9 @@ export default function Navbar() {
             {isAuthenticated ? (
               <>
                 <Link href="/post/new">
-                  <Button size="sm" className="hidden sm:flex gap-1.5 font-semibold">
+                  <Button size="sm" className="hidden sm:flex gap-1.5 font-bold rounded-full px-4">
                     <PenSquare className="w-4 h-4" />
-                    모집 글 작성
+                    새 글 쓰기
                   </Button>
                 </Link>
                 <DropdownMenu>

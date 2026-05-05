@@ -79,18 +79,18 @@ export default function Board() {
         {/* Filters */}
         <div className="bg-card rounded-2xl border border-border p-4 mb-6 flex flex-col gap-4">
           {/* Category Tabs */}
-          <div className="flex gap-2 flex-wrap">
+          <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide">
             {CATEGORIES.map((cat) => (
               <button
                 key={cat.key}
                 onClick={() => setSelectedCategory(cat.key)}
-                className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-all ${
+                className={`whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold transition-colors ${
                   selectedCategory === cat.key
                     ? "bg-primary text-primary-foreground shadow-sm"
-                    : "bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                    : "bg-muted text-muted-foreground hover:bg-secondary hover:text-secondary-foreground"
                 }`}
               >
-                {cat.label}
+                {cat.key === "전체" ? "🔥 전체" : cat.label}
               </button>
             ))}
           </div>
