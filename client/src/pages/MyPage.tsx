@@ -56,7 +56,8 @@ export default function MyPage() {
     );
   }
 
-  const pendingCount = myApplications?.filter((a) => a.application.status === "대기중").length ?? 0;
+  const validApplications = myApplications?.filter((a) => a.post) ?? [];
+  const pendingCount = validApplications.filter((a) => a.application.status === "대기중").length;
 
   return (
     <Layout>
@@ -95,7 +96,7 @@ export default function MyPage() {
           </div>
           <div className="bg-card rounded-2xl border border-border p-5">
             <p className="text-sm text-muted-foreground font-light mb-1">신청한 모집</p>
-            <p className="text-3xl font-black text-foreground">{myApplications?.length ?? 0}</p>
+            <p className="text-3xl font-black text-foreground">{validApplications.length}</p>
           </div>
           <div className="bg-card rounded-2xl border border-border p-5 col-span-2 sm:col-span-1">
             <p className="text-sm text-muted-foreground font-light mb-1">대기 중인 신청</p>
@@ -218,9 +219,9 @@ export default function MyPage() {
                   <div key={i} className="h-24 bg-muted rounded-2xl animate-pulse" />
                 ))}
               </div>
-            ) : myApplications && myApplications.length > 0 ? (
+            ) : validApplications.length > 0 ? (
               <div className="space-y-3">
-                {myApplications.map(({ application, post }) => {
+                {validApplications.map(({ application, post }) => {
                   if (!post) return null;
                   const statusConfig = STATUS_CONFIG[application.status];
                   const StatusIcon = statusConfig.icon;

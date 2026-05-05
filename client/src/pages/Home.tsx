@@ -76,7 +76,7 @@ export default function Home() {
           </div>
           
           <div className="hidden md:flex relative z-10 w-48 h-48 items-center justify-center">
-            <Sparkles className="w-32 h-32 text-primary-foreground opacity-80" />
+            <Sparkles className="w-32 h-32 text-primary opacity-80" />
           </div>
         </div>
       </section>
