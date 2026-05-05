@@ -25,6 +25,20 @@ export default function Home() {
     { enabled: isAuthenticated }
   );
 
+  const { data: profile } = trpc.profile.get.useQuery(undefined, {
+    enabled: isAuthenticated,
+  });
+
+  let displayKeywords = POPULAR_KEYWORDS;
+  if (isAuthenticated && profile?.keywords) {
+    try {
+      const parsed = JSON.parse(profile.keywords);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        displayKeywords = parsed;
+      }
+    } catch { /* ignore */ }
+  }
+
   return (
     <Layout>
       {/* Hero Banner Section */}
@@ -37,7 +51,7 @@ export default function Home() {
           <div className="relative z-10 max-w-xl">
             <h1 className="text-3xl md:text-5xl font-black text-white leading-tight mb-4">
               외대생을 위한<br />
-              <span className="text-primary-foreground">스터디·프로젝트</span> 매칭
+              <span className="text-primary">스터디·프로젝트</span> 매칭
             </h1>
             <p className="text-slate-300 text-lg mb-8 font-medium">
               나와 목표가 같은 팀원들을 HUFSquare에서 빠르게 찾아보세요.
@@ -73,7 +87,7 @@ export default function Home() {
           <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide">
             <Link href="/board">
               <button className="whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold bg-primary text-primary-foreground">
-                🔥 전체
+                전체
               </button>
             </Link>
             <Link href="/board?category=동아리">
@@ -94,10 +108,10 @@ export default function Home() {
           </div>
         </div>
         
-        {/* Popular Keywords Chips */}
+        {/* Popular/Interested Keywords Chips */}
         <div className="flex flex-wrap gap-2">
-          {POPULAR_KEYWORDS.map((kw) => (
-            <Link key={kw} href={`/board?search=${kw}`}>
+          {displayKeywords.map((kw) => (
+            <Link key={kw} href={`/board?keyword=${kw}`}>
               <button className="px-3 py-1.5 rounded-xl border border-border bg-card text-xs font-semibold text-muted-foreground hover:border-primary/50 hover:text-primary transition-colors">
                 # {kw}
               </button>

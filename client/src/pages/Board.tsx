@@ -90,7 +90,7 @@ export default function Board() {
                     : "bg-muted text-muted-foreground hover:bg-secondary hover:text-secondary-foreground"
                 }`}
               >
-                {cat.key === "전체" ? "🔥 전체" : cat.label}
+                {cat.label}
               </button>
             ))}
           </div>
