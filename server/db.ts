@@ -208,6 +208,37 @@ export async function getPostsByAuthor(authorId: number) {
   return db.select().from(posts).where(eq(posts.authorId, authorId)).orderBy(desc(posts.createdAt));
 }
 
+// ─── Email Verification ───────────────────────────────────────────────────────
+
+export async function createEmailVerification(data: { userId: number; email: string; code: string; expiresAt: Date }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.insert(emailVerifications).values(data);
+}
+
+export async function getEmailVerification(userId: number, code: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db
+    .select()
+    .from(emailVerifications)
+    .where(and(eq(emailVerifications.userId, userId), eq(emailVerifications.code, code)))
+    .limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function deleteEmailVerification(userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(emailVerifications).where(eq(emailVerifications.userId, userId));
+}
+
+export async function updateUserVerification(userId: number, email: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(users).set({ isVerified: 1, verifiedEmail: email }).where(eq(users.id, userId));
+}
+
 // ─── Applications ─────────────────────────────────────────────────────────────
 
 export async function getApplicationByPostAndUser(postId: number, applicantId: number) {

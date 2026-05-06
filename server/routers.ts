@@ -18,7 +18,12 @@ import {
   upsertProfile,
   getAllUsers,
   deleteUser,
+  createEmailVerification,
+  getEmailVerification,
+  deleteEmailVerification,
+  updateUserVerification,
 } from "./db";
+import { sendVerificationCode } from "./email";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -60,6 +65,52 @@ export const appRouter = router({
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
     }),
+
+    requestEmailVerification: protectedProcedure
+      .input(z.object({ email: z.string().email() }))
+      .mutation(async ({ ctx, input }) => {
+        if (!input.email.endsWith("@hufs.ac.kr")) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "학교 이메일(@hufs.ac.kr)만 인증 가능합니다." });
+        }
+
+        // 기존 인증 정보 삭제
+        await deleteEmailVerification(ctx.user.id);
+
+        // 6자리 인증 번호 생성
+        const code = Math.floor(100000 + Math.random() * 900000).toString();
+        const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5분 후 만료
+
+        await createEmailVerification({
+          userId: ctx.user.id,
+          email: input.email,
+          code,
+          expiresAt,
+        });
+
+        await sendVerificationCode(input.email, code);
+
+        return { success: true };
+      }),
+
+    verifyEmailCode: protectedProcedure
+      .input(z.object({ code: z.string().length(6) }))
+      .mutation(async ({ ctx, input }) => {
+        const verification = await getEmailVerification(ctx.user.id, input.code);
+
+        if (!verification) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "인증 번호가 일치하지 않습니다." });
+        }
+
+        if (new Date() > verification.expiresAt) {
+          await deleteEmailVerification(ctx.user.id);
+          throw new TRPCError({ code: "BAD_REQUEST", message: "인증 번호가 만료되었습니다. 다시 시도해 주세요." });
+        }
+
+        await updateUserVerification(ctx.user.id, verification.email);
+        await deleteEmailVerification(ctx.user.id);
+
+        return { success: true };
+      }),
   }),
 
   // ─── Profile ────────────────────────────────────────────────────────────────

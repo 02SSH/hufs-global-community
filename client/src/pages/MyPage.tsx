@@ -16,7 +16,16 @@ import {
   XCircle,
   Clock,
   Tag,
+  Mail,
+  ShieldCheck,
 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSlot,
+} from "@/components/ui/input-otp";
+import { toast } from "sonner";
 
 const STATUS_CONFIG = {
   대기중: { label: "대기중", icon: Clock, color: "text-amber-600 bg-amber-50 border-amber-200" },
@@ -44,6 +53,36 @@ export default function MyPage() {
     undefined,
     { enabled: isAuthenticated, refetchInterval: 30000 }
   );
+
+  const [verifyStep, setVerifyStep] = useState<"input" | "code">("input");
+  const [emailPrefix, setEmailPrefix] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+
+  const requestMutation = trpc.auth.requestEmailVerification.useMutation({
+    onSuccess: () => {
+      setVerifyStep("code");
+      toast.success("인증 번호가 발송되었습니다. 이메일을 확인해 주세요.");
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const verifyMutation = trpc.auth.verifyEmailCode.useMutation({
+    onSuccess: () => {
+      toast.success("학교 인증이 완료되었습니다!");
+      window.location.reload(); // 유저 상태 갱신을 위해 새로고침
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const handleRequest = () => {
+    if (!emailPrefix) return toast.error("이메일 아이디를 입력해 주세요.");
+    requestMutation.mutate({ email: `${emailPrefix}@hufs.ac.kr` });
+  };
+
+  const handleVerify = () => {
+    if (otpCode.length !== 6) return toast.error("6자리 인증 번호를 입력해 주세요.");
+    verifyMutation.mutate({ code: otpCode });
+  };
 
   if (!isAuthenticated) {
     return (
@@ -98,9 +137,88 @@ export default function MyPage() {
             <p className="text-sm text-muted-foreground font-light mb-1">신청한 모집</p>
             <p className="text-3xl font-black text-foreground">{validApplications.length}</p>
           </div>
-          <div className="bg-card rounded-2xl border border-border p-5 col-span-2 sm:col-span-1">
-            <p className="text-sm text-muted-foreground font-light mb-1">대기 중인 신청</p>
-            <p className="text-3xl font-black text-primary">{pendingCount}</p>
+          </div>
+        </div>
+
+        {/* School Verification Section */}
+        <div className="mb-8">
+          <div className="bg-gradient-to-br from-primary/5 to-primary/10 rounded-3xl border border-primary/20 p-6 sm:p-8">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 rounded-2xl bg-white shadow-sm flex items-center justify-center flex-shrink-0">
+                  <ShieldCheck className={`w-6 h-6 ${user?.isVerified ? "text-green-500" : "text-primary"}`} />
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
+                    학교 이메일 인증
+                    {user?.isVerified === 1 && (
+                      <span className="text-xs bg-green-500 text-white px-2 py-0.5 rounded-full">인증 완료</span>
+                    )}
+                  </h2>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {user?.isVerified === 1 
+                      ? `${user.verifiedEmail} 계정으로 인증되었습니다.`
+                      : "HUFS 이메일로 인증하고 커뮤니티 신뢰도를 높여보세요."}
+                  </p>
+                </div>
+              </div>
+
+              {user?.isVerified !== 1 && (
+                <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
+                  {verifyStep === "input" ? (
+                    <>
+                      <div className="flex items-center w-full sm:w-64">
+                        <Input
+                          placeholder="이메일 아이디"
+                          value={emailPrefix}
+                          onChange={(e) => setEmailPrefix(e.target.value)}
+                          className="rounded-r-none border-r-0"
+                        />
+                        <div className="bg-muted px-3 h-10 flex items-center border border-border rounded-r-md text-sm text-muted-foreground whitespace-nowrap">
+                          @hufs.ac.kr
+                        </div>
+                      </div>
+                      <Button 
+                        onClick={handleRequest} 
+                        disabled={requestMutation.isPending}
+                        className="w-full sm:w-auto font-bold"
+                      >
+                        {requestMutation.isPending ? "발송 중..." : "인증 메일 발송"}
+                      </Button>
+                    </>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row items-center gap-4 w-full">
+                      <InputOTP maxLength={6} value={otpCode} onChange={setOtpCode}>
+                        <InputOTPGroup>
+                          <InputOTPSlot index={0} />
+                          <InputOTPSlot index={1} />
+                          <InputOTPSlot index={2} />
+                          <InputOTPSlot index={3} />
+                          <InputOTPSlot index={4} />
+                          <InputOTPSlot index={5} />
+                        </InputOTPGroup>
+                      </InputOTP>
+                      <div className="flex gap-2 w-full sm:w-auto">
+                        <Button 
+                          onClick={handleVerify} 
+                          disabled={verifyMutation.isPending}
+                          className="flex-1 sm:flex-none font-bold"
+                        >
+                          {verifyMutation.isPending ? "확인 중..." : "인증하기"}
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          onClick={() => setVerifyStep("input")}
+                          className="text-muted-foreground"
+                        >
+                          취소
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

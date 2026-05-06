@@ -15,6 +15,8 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: varchar("role", { length: 20 }).$type<"user" | "admin">().default("user").notNull(),
+  isVerified: integer("isVerified").$type<0 | 1>().default(0).notNull(), // 0: false, 1: true
+  verifiedEmail: text("verifiedEmail"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().$onUpdateFn(() => new Date()).notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -23,6 +25,19 @@ export const users = pgTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
+// 이메일 인증 테이블
+export const emailVerifications = pgTable("email_verifications", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  email: text("email").notNull(),
+  code: varchar("code", { length: 6 }).notNull(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type EmailVerification = typeof emailVerifications.$inferSelect;
+export type InsertEmailVerification = typeof emailVerifications.$inferInsert;
+
 // 사용자 프로필 테이블
 export const profiles = pgTable("profiles", {
   id: serial("id").primaryKey(),
@@ -30,7 +45,7 @@ export const profiles = pgTable("profiles", {
   department: varchar("department", { length: 100 }),
   grade: varchar("grade", { length: 20 }).$type<"1" | "2" | "3" | "4" | "대학원">(),
   bio: text("bio"),
-  keywords: text("keywords"), // JSON 배열 문자열로 저장 e.g. '["스터디","프로그래밍"]'
+  keywords: text("keywords"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().$onUpdateFn(() => new Date()).notNull(),
 });
@@ -47,7 +62,7 @@ export const posts = pgTable("posts", {
   content: text("content").notNull(),
   capacity: integer("capacity").notNull().default(10),
   deadline: timestamp("deadline"),
-  keywords: text("keywords"), // JSON 배열 문자열 e.g. '["프로그래밍","AI"]'
+  keywords: text("keywords"),
   meetingType: varchar("meetingType", { length: 50 }).$type<"온라인" | "오프라인" | "온오프라인" | "미정">().default("미정").notNull(),
   status: varchar("status", { length: 20 }).$type<"모집중" | "마감">().default("모집중").notNull(),
   viewCount: integer("viewCount").default(0).notNull(),
