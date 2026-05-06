@@ -137,6 +137,9 @@ export default function MyPage() {
             <p className="text-sm text-muted-foreground font-light mb-1">신청한 모집</p>
             <p className="text-3xl font-black text-foreground">{validApplications.length}</p>
           </div>
+          <div className="bg-card rounded-2xl border border-border p-5 col-span-2 sm:col-span-1">
+            <p className="text-sm text-muted-foreground font-light mb-1">대기 중인 신청</p>
+            <p className="text-3xl font-black text-primary">{pendingCount}</p>
           </div>
         </div>
 

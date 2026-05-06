@@ -12,6 +12,7 @@ import {
   posts,
   profiles,
   users,
+  emailVerifications,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
