@@ -4,36 +4,46 @@ dotenv.config();
 import { ENV } from "./_core/env";
 
 const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST || "smtp.gmail.com",
-  port: parseInt(process.env.SMTP_PORT || "465"),
-  secure: process.env.SMTP_SECURE !== "false", // Default to true (SSL)
+  host: ENV.smtp.host,
+  port: ENV.smtp.port,
+  secure: ENV.smtp.secure,
   auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
+    user: ENV.smtp.user,
+    pass: ENV.smtp.pass,
   },
-  connectionTimeout: 10000,
-  greetingTimeout: 10000,
-  socketTimeout: 10000,
+  tls: {
+    rejectUnauthorized: false,
+  },
+  connectionTimeout: 15000,
+  greetingTimeout: 15000,
+  socketTimeout: 15000,
 });
 
-// Verify SMTP connection on startup
+// Verify SMTP connection on startup with more detail
 transporter.verify((error, success) => {
   if (error) {
-    console.error("[Email] SMTP connection error:", error);
+    console.error("[Email] SMTP connection error detail:", {
+      code: error.code,
+      command: error.command,
+      message: error.message,
+      host: ENV.smtp.host,
+      port: ENV.smtp.port,
+      user: ENV.smtp.user ? "Present" : "Missing"
+    });
   } else {
     console.log("[Email] SMTP server is ready to take our messages");
   }
 });
 
 export async function sendVerificationCode(email: string, code: string) {
-  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    console.error("[Email] SMTP configuration is missing.");
+  if (!ENV.smtp.user || !ENV.smtp.pass) {
+    console.error("[Email] SMTP configuration is missing in ENV.");
     throw new Error("서버의 메일 설정이 완료되지 않았습니다. 관리자에게 문의해 주세요.");
   }
   const mailOptions = {
-    from: `"HUFS Global Community" <${process.env.SMTP_USER}>`,
+    from: ENV.smtp.user,
     to: email,
-    replyTo: process.env.SMTP_USER,
+    replyTo: ENV.smtp.user,
     subject: "[HUFS] 이메일 인증 번호 안내",
     html: `
       <div style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 540px; margin: 0 auto; padding: 40px 20px; border: 1px solid #f0f0f0; border-radius: 16px;">

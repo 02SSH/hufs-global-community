@@ -54,6 +54,8 @@ export default function MyPage() {
     { enabled: isAuthenticated, refetchInterval: 30000 }
   );
 
+  const { data: smtpStatus } = trpc.auth.getSmtpStatus.useQuery();
+
   const [verifyStep, setVerifyStep] = useState<"input" | "code">("input");
   const [emailPrefix, setEmailPrefix] = useState("");
   const [otpCode, setOtpCode] = useState("");
@@ -163,6 +165,13 @@ export default function MyPage() {
                       ? `${user.verifiedEmail} 계정으로 인증되었습니다.`
                       : "HUFS 이메일로 인증하고 커뮤니티 신뢰도를 높여보세요."}
                   </p>
+                  {smtpStatus && (
+                    <div className="mt-2 p-2 bg-black/5 rounded text-[10px] font-mono text-muted-foreground">
+                      Debug: {smtpStatus.host}:{smtpStatus.port} (SSL: {String(smtpStatus.secure)}) | 
+                      User: {smtpStatus.userPresent ? "OK" : "MISSING"} | 
+                      Pass: {smtpStatus.passPresent ? "OK" : "MISSING"}
+                    </div>
+                  )}
                 </div>
               </div>
 

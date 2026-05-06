@@ -124,6 +124,16 @@ export const appRouter = router({
 
         return { success: true };
       }),
+
+    getSmtpStatus: publicProcedure.query(async () => {
+      return {
+        host: ENV.smtp.host,
+        port: ENV.smtp.port,
+        secure: ENV.smtp.secure,
+        userPresent: !!ENV.smtp.user,
+        passPresent: !!ENV.smtp.pass,
+      };
+    }),
   }),
 
   // ─── Profile ────────────────────────────────────────────────────────────────
