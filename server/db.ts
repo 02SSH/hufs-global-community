@@ -111,6 +111,7 @@ export async function upsertProfile(data: InsertProfile) {
 export async function listPosts(opts: {
   category?: "동아리" | "학회" | "스터디";
   keyword?: string;
+  search?: string;
   status?: "모집중" | "마감";
   sort?: "latest" | "deadline";
   limit?: number;
@@ -122,11 +123,18 @@ export async function listPosts(opts: {
   const conditions = [];
   if (opts.category) conditions.push(eq(posts.category, opts.category));
   if (opts.status) conditions.push(eq(posts.status, opts.status));
+  
   if (opts.keyword) {
+    // Strict keyword matching (only in keywords column)
+    conditions.push(like(posts.keywords, `%${opts.keyword}%`));
+  }
+  
+  if (opts.search) {
+    // General search (title OR keywords)
     conditions.push(
       or(
-        like(posts.title, `%${opts.keyword}%`),
-        like(posts.keywords, `%${opts.keyword}%`)
+        like(posts.title, `%${opts.search}%`),
+        like(posts.keywords, `%${opts.search}%`)
       )
     );
   }

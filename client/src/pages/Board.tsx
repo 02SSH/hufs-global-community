@@ -44,7 +44,7 @@ export default function Board() {
 
   const { data: posts, isLoading } = trpc.post.list.useQuery({
     category: selectedCategory === "전체" ? undefined : selectedCategory,
-    keyword: keyword || undefined,
+    search: keyword || undefined,
     status: statusFilter === "전체" ? undefined : statusFilter,
     sort,
     limit: 24,

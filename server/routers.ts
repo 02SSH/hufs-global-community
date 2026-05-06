@@ -96,6 +96,7 @@ export const appRouter = router({
         z.object({
           category: categoryEnum.optional(),
           keyword: z.string().optional(),
+          search: z.string().optional(),
           status: z.enum(["모집중", "마감"]).optional(),
           sort: z.enum(["latest", "deadline"]).optional(),
           limit: z.number().int().min(1).max(50).optional(),

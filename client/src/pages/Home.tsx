@@ -82,9 +82,9 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Filter / Keywords Section */}
-      <section className="container pb-10">
-        <div className="flex items-center justify-between mb-6">
+      {/* Category Section */}
+      <section className="container pb-6">
+        <div className="flex items-center justify-between">
           <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide">
             {(["전체", "동아리", "학회", "스터디"] as const).map((cat) => (
               <button
@@ -104,26 +104,10 @@ export default function Home() {
             ))}
           </div>
         </div>
-        
-        <div className="flex flex-wrap gap-2">
-          {displayKeywords.map((kw) => (
-            <button
-              key={kw}
-              onClick={() => setSelectedKeyword(selectedKeyword === kw ? undefined : kw)}
-              className={`px-3 py-1.5 rounded-xl border transition-all text-xs font-semibold ${
-                selectedKeyword === kw
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-primary"
-              }`}
-            >
-              # {kw}
-            </button>
-          ))}
-        </div>
       </section>
 
       {/* Unified Posts Grid */}
-      <section className="container pb-16">
+      <section className="container pb-10">
         {latestPosts && latestPosts.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {latestPosts.map((item) => (
@@ -154,6 +138,26 @@ export default function Home() {
             )}
           </div>
         )}
+      </section>
+
+      {/* Keywords Section (Now below posts) */}
+      <section className="container pb-16">
+        <h3 className="text-sm font-bold text-muted-foreground mb-4">관심 키워드</h3>
+        <div className="flex flex-wrap gap-2">
+          {displayKeywords.map((kw) => (
+            <button
+              key={kw}
+              onClick={() => setSelectedKeyword(selectedKeyword === kw ? undefined : kw)}
+              className={`px-3 py-1.5 rounded-xl border transition-all text-xs font-semibold ${
+                selectedKeyword === kw
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-primary"
+              }`}
+            >
+              # {kw}
+            </button>
+          ))}
+        </div>
       </section>
     </Layout>
   );
