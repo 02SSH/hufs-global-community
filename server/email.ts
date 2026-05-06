@@ -72,11 +72,20 @@ export async function sendVerificationCode(email: string, code: string) {
   };
 
   try {
-    await transporter.sendMail(mailOptions);
+    // 20초 후 강제 타임아웃되는 프로미스와 경쟁
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error("메일 서버 응답 시간을 초과했습니다. (20s)")), 20000)
+    );
+
+    await Promise.race([
+      transporter.sendMail(mailOptions),
+      timeoutPromise
+    ]);
+    
     console.log(`[Email] Verification code sent to ${email}`);
-  } catch (error) {
+  } catch (error: any) {
     console.error("[Email] Failed to send email:", error);
-    throw new Error("이메일 발송에 실패했습니다.");
+    throw new Error(`이메일 발송 실패: ${error.message}`);
   }
 }
 

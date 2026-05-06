@@ -166,8 +166,8 @@ export default function MyPage() {
                       : "HUFS 이메일로 인증하고 커뮤니티 신뢰도를 높여보세요."}
                   </p>
                   {smtpStatus && (
-                    <div className="mt-2 p-2 bg-black/5 rounded text-[10px] font-mono text-muted-foreground">
-                      Debug: {smtpStatus.host}:{smtpStatus.port} (SSL: {String(smtpStatus.secure)}) | 
+                    <div className="mt-2 p-2 bg-black/5 rounded text-[10px] font-mono text-muted-foreground break-all">
+                      Debug: {smtpStatus.host}:{smtpStatus.port} ({smtpStatus.maskedUser}) | 
                       User: {smtpStatus.userPresent ? "OK" : "MISSING"} | 
                       Pass: {smtpStatus.passPresent ? "OK" : "MISSING"}
                     </div>

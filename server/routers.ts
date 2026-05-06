@@ -126,12 +126,16 @@ export const appRouter = router({
       }),
 
     getSmtpStatus: publicProcedure.query(async () => {
+      const user = ENV.smtp.user || "";
+      const maskedUser = user.length > 3 ? `${user.substring(0, 3)}***` : user;
+      
       return {
         host: ENV.smtp.host,
         port: ENV.smtp.port,
         secure: ENV.smtp.secure,
         userPresent: !!ENV.smtp.user,
         passPresent: !!ENV.smtp.pass,
+        maskedUser,
       };
     }),
   }),
