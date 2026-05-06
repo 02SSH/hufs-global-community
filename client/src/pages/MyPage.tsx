@@ -165,12 +165,14 @@ export default function MyPage() {
                       ? `${user.verifiedEmail} 계정으로 인증되었습니다.`
                       : "HUFS 이메일로 인증하고 커뮤니티 신뢰도를 높여보세요."}
                   </p>
-                  {smtpStatus && (
+                  {smtpStatus ? (
                     <div className="mt-2 p-2 bg-black/5 rounded text-[10px] font-mono text-muted-foreground break-all">
                       Debug: {smtpStatus.host}:{smtpStatus.port} ({smtpStatus.maskedUser}) | 
                       User: {smtpStatus.userPresent ? "OK" : "MISSING"} | 
                       Pass: {smtpStatus.passPresent ? "OK" : "MISSING"}
                     </div>
+                  ) : (
+                    <div className="mt-2 text-[10px] text-muted-foreground">서버 설정 확인 중...</div>
                   )}
                 </div>
               </div>
