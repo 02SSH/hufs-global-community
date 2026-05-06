@@ -74,23 +74,33 @@ export const appRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: "학교 이메일(@hufs.ac.kr)만 인증 가능합니다." });
         }
 
-        // 기존 인증 정보 삭제
-        await deleteEmailVerification(ctx.user.id);
+        try {
+          console.log("[Auth] Deleting old verification records...");
+          await deleteEmailVerification(ctx.user.id);
 
-        // 6자리 인증 번호 생성
-        const code = Math.floor(100000 + Math.random() * 900000).toString();
-        const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5분 후 만료
+          const code = Math.floor(100000 + Math.random() * 900000).toString();
+          const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
-        await createEmailVerification({
-          userId: ctx.user.id,
-          email: input.email,
-          code,
-          expiresAt,
-        });
+          console.log("[Auth] Creating new verification record in DB...");
+          await createEmailVerification({
+            userId: ctx.user.id,
+            email: input.email,
+            code,
+            expiresAt,
+          });
 
-        await sendVerificationCode(input.email, code);
+          console.log("[Auth] Sending verification email via SMTP...");
+          await sendVerificationCode(input.email, code);
+          console.log("[Auth] Verification process completed successfully.");
 
-        return { success: true };
+          return { success: true };
+        } catch (error: any) {
+          console.error("[Auth] Verification request failed:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: error.message || "인증 처리 중 오류가 발생했습니다.",
+          });
+        }
       }),
 
     verifyEmailCode: protectedProcedure

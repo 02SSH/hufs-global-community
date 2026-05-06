@@ -14,6 +14,15 @@ const transporter = nodemailer.createTransport({
   socketTimeout: 10000,
 });
 
+// Verify SMTP connection on startup
+transporter.verify((error, success) => {
+  if (error) {
+    console.error("[Email] SMTP connection error:", error);
+  } else {
+    console.log("[Email] SMTP server is ready to take our messages");
+  }
+});
+
 export async function sendVerificationCode(email: string, code: string) {
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
     console.error("[Email] SMTP configuration is missing.");
