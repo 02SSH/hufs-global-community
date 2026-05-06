@@ -1,4 +1,6 @@
 import nodemailer from "nodemailer";
+import dotenv from "dotenv";
+dotenv.config();
 import { ENV } from "./_core/env";
 
 const transporter = nodemailer.createTransport({
@@ -31,17 +33,30 @@ export async function sendVerificationCode(email: string, code: string) {
   const mailOptions = {
     from: `"HUFS Global Community" <${process.env.SMTP_USER}>`,
     to: email,
+    replyTo: process.env.SMTP_USER,
     subject: "[HUFS] 이메일 인증 번호 안내",
     html: `
-      <div style="font-family: sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 10px;">
-        <h2 style="color: #004a95; text-align: center;">이메일 인증</h2>
-        <p>안녕하세요. HUFS Global Community입니다.</p>
-        <p>아래의 인증 번호를 입력하여 학교 이메일 인증을 완료해 주세요.</p>
-        <div style="background: #f4f7f6; padding: 20px; text-align: center; font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #004a95; margin: 20px 0;">
-          ${code}
+      <div style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 540px; margin: 0 auto; padding: 40px 20px; border: 1px solid #f0f0f0; border-radius: 16px;">
+        <div style="text-align: center; margin-bottom: 30px;">
+          <h1 style="color: #004a95; margin: 0; font-size: 24px; font-weight: 800;">HUFS Global Community</h1>
+          <p style="color: #666; margin-top: 8px;">학교 구성원 인증을 위한 번호입니다.</p>
         </div>
-        <p style="font-size: 13px; color: #666;">* 이 인증 번호는 5분 동안 유효합니다.</p>
-        <p style="font-size: 13px; color: #666;">본인이 요청하지 않은 경우 이 이메일을 무시하셔도 됩니다.</p>
+        
+        <div style="background: #f8fafc; padding: 30px; text-align: center; border-radius: 12px; margin: 20px 0;">
+          <p style="margin: 0 0 16px 0; color: #475569; font-size: 14px;">아래의 6자리 인증 번호를 입력해 주세요.</p>
+          <div style="font-size: 40px; font-weight: 800; letter-spacing: 8px; color: #004a95;">
+            ${code}
+          </div>
+        </div>
+        
+        <div style="color: #94a3b8; font-size: 13px; line-height: 1.6;">
+          <p style="margin: 0;">* 이 인증 번호는 발송 후 5분 동안만 유효합니다.</p>
+          <p style="margin: 4px 0 0 0;">* 본인이 요청하지 않은 경우 이 메일을 안전하게 무시하셔도 됩니다.</p>
+        </div>
+        
+        <div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #f0f0f0; text-align: center;">
+          <p style="color: #cbd5e1; font-size: 12px; margin: 0;">© HUFS Global Community. All rights reserved.</p>
+        </div>
       </div>
     `,
   };
@@ -52,5 +67,18 @@ export async function sendVerificationCode(email: string, code: string) {
   } catch (error) {
     console.error("[Email] Failed to send email:", error);
     throw new Error("이메일 발송에 실패했습니다.");
+  }
+}
+
+// ─── Test Block (Run with: npx tsx server/email.ts) ──────────────────────────
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("email.ts")) {
+  const testEmail = process.env.SMTP_USER;
+  if (!testEmail) {
+    console.error("❌ SMTP_USER 환경 변수가 설정되지 않았습니다. .env 파일을 확인해 주세요.");
+  } else {
+    console.log(`[Test] Sending test email to ${testEmail}...`);
+    sendVerificationCode(testEmail, "123456")
+      .then(() => console.log("✅ 테스트 메일 발송 성공! 보낸 편지함을 확인해 보세요."))
+      .catch((err) => console.error("❌ 테스트 메일 발송 실패:", err.message));
   }
 }
