@@ -20,10 +20,22 @@ export default function Home() {
 
   const { data: latestPosts } = trpc.post.list.useQuery({
     category: selectedCategory === "전체" ? undefined : selectedCategory,
-    keyword: selectedKeyword,
     status: "모집중",
     limit: 12,
     sort: "latest",
+  });
+
+  const { data: keywordPosts } = trpc.post.list.useQuery({
+    keyword: selectedKeyword,
+    status: "모집중",
+    limit: 6,
+    sort: "latest",
+  }, {
+    enabled: !!selectedKeyword,
+  });
+
+  const { data: recommendedPosts } = trpc.post.recommended.useQuery({ limit: 6 }, {
+    enabled: isAuthenticated && !selectedKeyword,
   });
 
   const { data: profile } = trpc.profile.get.useQuery(undefined, {
@@ -39,6 +51,8 @@ export default function Home() {
       }
     } catch { /* ignore */ }
   }
+
+  const keywordSectionPosts = selectedKeyword ? keywordPosts : recommendedPosts;
 
   return (
     <Layout>
@@ -143,7 +157,7 @@ export default function Home() {
       {/* Keywords Section (Now below posts) */}
       <section className="container pb-16">
         <h3 className="text-sm font-bold text-muted-foreground mb-4">관심 키워드</h3>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 mb-8">
           {displayKeywords.map((kw) => (
             <button
               key={kw}
@@ -158,6 +172,32 @@ export default function Home() {
             </button>
           ))}
         </div>
+
+        {/* Keyword Filtered / Recommended Posts Grid */}
+        {keywordSectionPosts && keywordSectionPosts.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {keywordSectionPosts.map((item) => (
+              <PostCard
+                key={item.post.id}
+                id={item.post.id}
+                category={item.post.category}
+                title={item.post.title}
+                authorName={item.authorName}
+                capacity={item.post.capacity}
+                deadline={item.post.deadline}
+                keywords={item.post.keywords}
+                status={item.post.status}
+                createdAt={item.post.createdAt}
+              />
+            ))}
+          </div>
+        ) : (
+          selectedKeyword && (
+            <div className="text-center py-10 text-muted-foreground border border-dashed rounded-2xl">
+              <p className="text-sm">'{selectedKeyword}' 키워드에 해당하는 모집 글이 없습니다</p>
+            </div>
+          )
+        )}
       </section>
     </Layout>
   );
