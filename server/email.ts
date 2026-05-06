@@ -9,9 +9,16 @@ const transporter = nodemailer.createTransport({
     user: process.env.SMTP_USER,
     pass: process.env.SMTP_PASS,
   },
+  connectionTimeout: 10000, // 10 seconds
+  greetingTimeout: 10000,
+  socketTimeout: 10000,
 });
 
 export async function sendVerificationCode(email: string, code: string) {
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    console.error("[Email] SMTP configuration is missing.");
+    throw new Error("서버의 메일 설정이 완료되지 않았습니다. 관리자에게 문의해 주세요.");
+  }
   const mailOptions = {
     from: `"HUFS Global Community" <${process.env.SMTP_USER}>`,
     to: email,

@@ -69,6 +69,7 @@ export const appRouter = router({
     requestEmailVerification: protectedProcedure
       .input(z.object({ email: z.string().email() }))
       .mutation(async ({ ctx, input }) => {
+        console.log(`[Auth] Verification requested for ${input.email} by user ${ctx.user.id}`);
         if (!input.email.endsWith("@hufs.ac.kr")) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "학교 이메일(@hufs.ac.kr)만 인증 가능합니다." });
         }

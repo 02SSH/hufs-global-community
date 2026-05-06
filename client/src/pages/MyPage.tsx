@@ -75,8 +75,7 @@ export default function MyPage() {
   });
 
   const handleRequest = () => {
-    if (!emailPrefix) return toast.error("이메일 아이디를 입력해 주세요.");
-    requestMutation.mutate({ email: `${emailPrefix}@hufs.ac.kr` });
+    requestMutation.mutate({ email: `${emailPrefix.replace("@", "")}@hufs.ac.kr` });
   };
 
   const handleVerify = () => {
@@ -170,21 +169,21 @@ export default function MyPage() {
                 <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
                   {verifyStep === "input" ? (
                     <>
-                      <div className="flex items-center w-full sm:w-64">
+                      <div className="flex items-center w-full sm:w-80">
                         <Input
                           placeholder="이메일 아이디"
                           value={emailPrefix}
-                          onChange={(e) => setEmailPrefix(e.target.value)}
-                          className="rounded-r-none border-r-0"
+                          onChange={(e) => setEmailPrefix(e.target.value.replace("@", ""))}
+                          className="rounded-r-none border-r-0 h-11"
                         />
-                        <div className="bg-muted px-3 h-10 flex items-center border border-border rounded-r-md text-sm text-muted-foreground whitespace-nowrap">
+                        <div className="bg-muted px-4 h-11 flex items-center border border-border rounded-r-md text-sm text-muted-foreground whitespace-nowrap font-medium flex-shrink-0">
                           @hufs.ac.kr
                         </div>
                       </div>
                       <Button 
                         onClick={handleRequest} 
                         disabled={requestMutation.isPending}
-                        className="w-full sm:w-auto font-bold"
+                        className="w-full sm:w-32 h-11 font-bold shadow-sm"
                       >
                         {requestMutation.isPending ? "발송 중..." : "인증 메일 발송"}
                       </Button>
