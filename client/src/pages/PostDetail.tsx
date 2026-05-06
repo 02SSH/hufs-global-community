@@ -126,7 +126,7 @@ export default function PostDetail() {
     );
   }
 
-  const { post, authorName } = data;
+  const { post, authorName, authorKeywords } = data;
   const isAuthor = user?.id === post.authorId;
   const isAdmin = user?.role === "admin";
   const canManage = isAuthor || isAdmin;
@@ -138,6 +138,9 @@ export default function PostDetail() {
   try { parsedKeywords = JSON.parse(post.keywords ?? "[]"); } catch { /* ignore */ }
 
   const pendingCount = applicationList?.filter((a) => a.application.status === "대기중").length ?? 0;
+
+  let parsedAuthorKeywords: string[] = [];
+  try { parsedAuthorKeywords = JSON.parse((authorKeywords as string) ?? "[]"); } catch { /* ignore */ }
 
   return (
     <Layout>
@@ -288,7 +291,7 @@ export default function PostDetail() {
                   </div>
 
                   <div className="mb-8">
-                    <p className="text-muted-foreground text-sm font-medium mb-3">기술 스택/키워드</p>
+                    <p className="text-muted-foreground text-sm font-medium mb-3">관심 키워드</p>
                     <div className="flex flex-wrap gap-2">
                       {parsedKeywords.length > 0 ? (
                         parsedKeywords.map((kw) => (
@@ -324,14 +327,21 @@ export default function PostDetail() {
                   )}
                 </div>
 
-                {/* Author Info Card */}
                 <div className="bg-muted/30 rounded-3xl p-6 flex items-center gap-4 border border-border/50">
-                  <div className="w-12 h-12 rounded-2xl bg-white shadow-sm flex items-center justify-center font-black text-primary text-xl">
+                  <div className="w-12 h-12 rounded-2xl bg-white shadow-sm flex items-center justify-center font-black text-primary text-xl flex-shrink-0">
                     {authorName?.[0] ?? "U"}
                   </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground font-medium">모집장</p>
-                    <p className="font-bold text-foreground">{authorName ?? "익명"}</p>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-bold text-foreground truncate">{authorName ?? "익명"}</p>
+                    {parsedAuthorKeywords.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {parsedAuthorKeywords.map((kw) => (
+                          <span key={kw} className="text-[10px] text-muted-foreground bg-white/50 px-1.5 py-0.5 rounded border border-border/50">
+                            #{kw}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

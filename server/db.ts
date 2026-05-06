@@ -162,9 +162,15 @@ export async function getPostById(id: number) {
   const db = await getDb();
   if (!db) return undefined;
   const result = await db
-    .select({ post: posts, authorName: users.name, authorOpenId: users.openId })
+    .select({
+      post: posts,
+      authorName: users.name,
+      authorOpenId: users.openId,
+      authorKeywords: profiles.keywords,
+    })
     .from(posts)
     .leftJoin(users, eq(posts.authorId, users.id))
+    .leftJoin(profiles, eq(users.id, profiles.userId))
     .where(eq(posts.id, id))
     .limit(1);
   return result.length > 0 ? result[0] : undefined;
