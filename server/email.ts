@@ -14,6 +14,7 @@ const transporter = nodemailer.createTransport({
   tls: {
     rejectUnauthorized: false,
   },
+  family: 4, // IPv4 강제 사용 (ENETUNREACH 에러 해결)
   connectionTimeout: 15000,
   greetingTimeout: 15000,
   socketTimeout: 15000,
