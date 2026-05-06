@@ -75,7 +75,8 @@ export default function MyPage() {
   });
 
   const handleRequest = () => {
-    requestMutation.mutate({ email: `${emailPrefix.replace("@", "")}@hufs.ac.kr` });
+    if (!emailPrefix.includes("@")) return toast.error("올바른 이메일 형식을 입력해 주세요.");
+    requestMutation.mutate({ email: emailPrefix });
   };
 
   const handleVerify = () => {
@@ -171,14 +172,11 @@ export default function MyPage() {
                     <>
                       <div className="flex items-center w-full sm:w-80">
                         <Input
-                          placeholder="이메일 아이디"
+                          placeholder="인증받을 이메일 주소 (예: user@gmail.com)"
                           value={emailPrefix}
-                          onChange={(e) => setEmailPrefix(e.target.value.replace("@", ""))}
-                          className="rounded-r-none border-r-0 h-11"
+                          onChange={(e) => setEmailPrefix(e.target.value)}
+                          className="rounded-md h-11"
                         />
-                        <div className="bg-muted px-4 h-11 flex items-center border border-border rounded-r-md text-sm text-muted-foreground whitespace-nowrap font-medium flex-shrink-0">
-                          @hufs.ac.kr
-                        </div>
                       </div>
                       <Button 
                         onClick={handleRequest} 
