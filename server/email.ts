@@ -1,6 +1,13 @@
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
+import dns from "dns";
 dotenv.config();
+
+// IPv6 연결 불가 환경(Render 등)을 위해 IPv4 우선순위 설정
+if (typeof dns.setDefaultResultOrder === 'function') {
+  dns.setDefaultResultOrder('ipv4first');
+}
+
 import { ENV } from "./_core/env";
 
 const transporter = nodemailer.createTransport({
