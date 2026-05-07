@@ -52,11 +52,11 @@ export async function sendVerificationCode(email: string, code: string) {
     from: ENV.smtp.user,
     to: email,
     replyTo: ENV.smtp.user,
-    subject: "[HUFS] 이메일 인증 번호 안내",
+    subject: "[HUFSquare] 이메일 인증 번호 안내",
     html: `
       <div style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 540px; margin: 0 auto; padding: 40px 20px; border: 1px solid #f0f0f0; border-radius: 16px;">
         <div style="text-align: center; margin-bottom: 30px;">
-          <h1 style="color: #004a95; margin: 0; font-size: 24px; font-weight: 800;">HUFS Global Community</h1>
+          <h1 style="color: #004a95; margin: 0; font-size: 24px; font-weight: 800;">HUFSquare</h1>
           <p style="color: #666; margin-top: 8px;">학교 구성원 인증을 위한 번호입니다.</p>
         </div>
         
@@ -73,7 +73,7 @@ export async function sendVerificationCode(email: string, code: string) {
         </div>
         
         <div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #f0f0f0; text-align: center;">
-          <p style="color: #cbd5e1; font-size: 12px; margin: 0;">© HUFS Global Community. All rights reserved.</p>
+          <p style="color: #cbd5e1; font-size: 12px; margin: 0;">© HUFSquare. All rights reserved.</p>
         </div>
       </div>
     `,

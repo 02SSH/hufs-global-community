@@ -17,7 +17,7 @@ export default function Layout({ children, className = "" }: LayoutProps) {
               <div className="w-6 h-6 rounded bg-primary flex items-center justify-center">
                 <span className="text-white font-black text-xs">H</span>
               </div>
-              <span className="text-sm font-semibold text-foreground">HUFS Global Campus Community</span>
+              <span className="text-sm font-semibold text-foreground">HUFSquare</span>
             </div>
             <p className="text-xs text-muted-foreground">
               한국외국어대학교 글로벌 캠퍼스 교내 커뮤니티 플랫폼
