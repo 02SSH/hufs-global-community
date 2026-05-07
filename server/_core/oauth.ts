@@ -86,10 +86,12 @@ export function registerOAuthRoutes(app: Express) {
       const cookieOptions = getSessionCookieOptions(req);
       res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
 
-      res.redirect(302, "/");
+      const frontendUrl = process.env.NODE_ENV === "development" ? "http://localhost:5173" : "";
+      res.redirect(302, `${frontendUrl}/`);
     } catch (error) {
       console.error("[OAuth] Callback failed", error);
-      res.redirect(302, "/?error=oauth_failed");
+      const frontendUrl = process.env.NODE_ENV === "development" ? "http://localhost:5173" : "";
+      res.redirect(302, `${frontendUrl}/?error=oauth_failed`);
     }
   });
 }

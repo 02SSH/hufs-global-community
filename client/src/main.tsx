@@ -7,6 +7,19 @@ import superjson from "superjson";
 import App from "./App";
 import { getLoginUrl } from "./const";
 import "./index.css";
+ 
+const getBaseUrl = () => {
+  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
+  // In development, if we're on port 5173 (Vite), point to port 3000 (Express)
+  if (
+    import.meta.env.DEV &&
+    typeof window !== "undefined" &&
+    window.location.port === "5173"
+  ) {
+    return "http://localhost:3000";
+  }
+  return ""; // default to relative
+};
 
 const queryClient = new QueryClient();
 
@@ -40,7 +53,7 @@ queryClient.getMutationCache().subscribe(event => {
 const trpcClient = trpc.createClient({
   links: [
     httpBatchLink({
-      url: "/api/trpc",
+      url: `${getBaseUrl()}/api/trpc`,
       transformer: superjson,
       fetch(input, init) {
         return globalThis.fetch(input, {
