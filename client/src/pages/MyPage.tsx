@@ -16,16 +16,10 @@ import {
   XCircle,
   Clock,
   Tag,
-  Mail,
   ShieldCheck,
 } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import {
-  InputOTP,
-  InputOTPGroup,
-  InputOTPSlot,
-} from "@/components/ui/input-otp";
 import { toast } from "sonner";
+import { SchoolVerificationModal } from "@/components/SchoolVerificationModal";
 
 const STATUS_CONFIG = {
   대기중: { label: "대기중", icon: Clock, color: "text-amber-600 bg-amber-50 border-amber-200" },
@@ -56,35 +50,7 @@ export default function MyPage() {
 
   const { data: smtpStatus } = trpc.auth.getSmtpStatus.useQuery();
 
-  const [verifyStep, setVerifyStep] = useState<"input" | "code">("input");
-  const [emailPrefix, setEmailPrefix] = useState("");
-  const [otpCode, setOtpCode] = useState("");
-
-  const requestMutation = trpc.auth.requestEmailVerification.useMutation({
-    onSuccess: () => {
-      setVerifyStep("code");
-      toast.success("인증 번호가 발송되었습니다. 이메일을 확인해 주세요.");
-    },
-    onError: (err) => toast.error(err.message),
-  });
-
-  const verifyMutation = trpc.auth.verifyEmailCode.useMutation({
-    onSuccess: () => {
-      toast.success("학교 인증이 완료되었습니다!");
-      window.location.reload(); // 유저 상태 갱신을 위해 새로고침
-    },
-    onError: (err) => toast.error(err.message),
-  });
-
-  const handleRequest = () => {
-    if (!emailPrefix.includes("@")) return toast.error("올바른 이메일 형식을 입력해 주세요.");
-    requestMutation.mutate({ email: emailPrefix });
-  };
-
-  const handleVerify = () => {
-    if (otpCode.length !== 6) return toast.error("6자리 인증 번호를 입력해 주세요.");
-    verifyMutation.mutate({ code: otpCode });
-  };
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
   if (!isAuthenticated) {
     return (
@@ -165,73 +131,26 @@ export default function MyPage() {
                       ? `${user.verifiedEmail} 계정으로 인증되었습니다.`
                       : "HUFS 이메일로 인증하고 커뮤니티 신뢰도를 높여보세요."}
                   </p>
-                  {smtpStatus ? (
-                    <div className="mt-2 p-2 bg-black/5 rounded text-[10px] font-mono text-muted-foreground break-all">
-                      Debug: {smtpStatus.host}:{smtpStatus.port} ({smtpStatus.maskedUser}) | 
-                      User: {smtpStatus.userPresent ? "OK" : "MISSING"} | 
-                      Pass: {smtpStatus.passPresent ? "OK" : "MISSING"}
-                    </div>
-                  ) : (
-                    <div className="mt-2 text-[10px] text-muted-foreground">서버 설정 확인 중...</div>
-                  )}
                 </div>
               </div>
 
               {user?.isVerified !== 1 && (
-                <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
-                  {verifyStep === "input" ? (
-                    <>
-                      <div className="flex items-center w-full sm:w-80">
-                        <Input
-                          placeholder="인증받을 이메일 주소 (예: user@gmail.com)"
-                          value={emailPrefix}
-                          onChange={(e) => setEmailPrefix(e.target.value)}
-                          className="rounded-md h-11"
-                        />
-                      </div>
-                      <Button 
-                        onClick={handleRequest} 
-                        disabled={requestMutation.isPending}
-                        className="w-full sm:w-32 h-11 font-bold shadow-sm"
-                      >
-                        {requestMutation.isPending ? "발송 중..." : "인증 메일 발송"}
-                      </Button>
-                    </>
-                  ) : (
-                    <div className="flex flex-col sm:flex-row items-center gap-4 w-full">
-                      <InputOTP maxLength={6} value={otpCode} onChange={setOtpCode}>
-                        <InputOTPGroup>
-                          <InputOTPSlot index={0} />
-                          <InputOTPSlot index={1} />
-                          <InputOTPSlot index={2} />
-                          <InputOTPSlot index={3} />
-                          <InputOTPSlot index={4} />
-                          <InputOTPSlot index={5} />
-                        </InputOTPGroup>
-                      </InputOTP>
-                      <div className="flex gap-2 w-full sm:w-auto">
-                        <Button 
-                          onClick={handleVerify} 
-                          disabled={verifyMutation.isPending}
-                          className="flex-1 sm:flex-none font-bold"
-                        >
-                          {verifyMutation.isPending ? "확인 중..." : "인증하기"}
-                        </Button>
-                        <Button 
-                          variant="ghost" 
-                          onClick={() => setVerifyStep("input")}
-                          className="text-muted-foreground"
-                        >
-                          취소
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <Button 
+                  onClick={() => setIsModalOpen(true)}
+                  className="w-full md:w-auto h-12 px-8 rounded-2xl font-black shadow-xl shadow-primary/20 transition-all hover:scale-105 active:scale-95"
+                >
+                  학교 인증하기
+                </Button>
               )}
             </div>
           </div>
         </div>
+
+        <SchoolVerificationModal 
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          onSuccess={() => window.location.reload()}
+        />
 
         {/* Tabs */}
         <div className="flex gap-1 bg-muted rounded-xl p-1 mb-6 w-fit">
