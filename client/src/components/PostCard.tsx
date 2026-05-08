@@ -2,30 +2,35 @@ import { Link } from "wouter";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 
+// * PostCard 컴포?�트 ?�성(Props) ?�의
 interface PostCardProps {
   id: number;
-  category: "동아리" | "학회" | "스터디";
+  category: "?�아�? | "?�회" | "?�터??;
   title: string;
   authorName?: string | null;
   capacity: number;
   deadline?: Date | string | null;
-  keywords?: string | null;
-  status: "모집중" | "마감";
+  keywords?: string | null; // JSON 문자???�태
+  status: "모집�? | "마감";
   createdAt?: Date | string;
-  score?: number; // 추천 점수
+  score?: number; // 추천 ?�스?�에 ?�한 ?�수 (?�는 경우 ?�시)
 }
 
+// * 카테고리�?배�? ?��???
 const CATEGORY_STYLES: Record<string, string> = {
-  동아리: "bg-blue-100 text-blue-700 border-blue-200",
-  학회: "bg-teal-100 text-teal-700 border-teal-200",
-  스터디: "bg-pink-100 text-pink-700 border-pink-200",
+  ?�아�? "bg-blue-100 text-blue-700 border-blue-200",
+  ?�회: "bg-teal-100 text-teal-700 border-teal-200",
+  ?�터?? "bg-pink-100 text-pink-700 border-pink-200",
 };
 
+// * ?�태(모집�?마감)�?배�? ?��???
 const STATUS_STYLES: Record<string, string> = {
-  모집중: "bg-green-100 text-green-700",
+  모집�? "bg-green-100 text-green-700",
   마감: "bg-gray-100 text-gray-500",
 };
 
+// * [모집 글 카드 컴포?�트]
+// * ???�면?�나 게시?�에??개별 모집 ?�보�??�약?�서 보여주는 카드 ?�태??컴포?�트?�니??
 export default function PostCard({
   id,
   category,
@@ -38,11 +43,13 @@ export default function PostCard({
   createdAt,
   score,
 }: PostCardProps) {
+  // ?�워???�이???�싱
   let parsedKeywords: string[] = [];
   try {
     parsedKeywords = JSON.parse(keywords ?? "[]");
   } catch { /* ignore */ }
 
+  // 마감???�인 �??�태(마감 ?��?) 결정
   const deadlineDate = deadline ? new Date(deadline) : null;
   const isExpired = deadlineDate ? deadlineDate < new Date() : false;
   const displayStatus = isExpired ? "마감" : status;
@@ -51,7 +58,7 @@ export default function PostCard({
     <Link href={`/post/${id}`} className="block no-underline group">
       <div className="bg-card rounded-3xl border border-border/80 p-6 h-full flex flex-col gap-4 hover:shadow-xl hover:border-primary/20 hover:-translate-y-1 transition-all duration-300">
         
-        {/* Top row: Category & Status */}
+        {/* ?�단: 카테고리 ?�름 �?모집 ?�태 */}
         <div className="flex items-center justify-between">
           <span className="text-sm font-bold text-muted-foreground">
             {category}
@@ -61,12 +68,12 @@ export default function PostCard({
           </span>
         </div>
 
-        {/* Title */}
+        {/* 중앙: 게시글 ?�목 (2�??�어가�?말줄?�표) */}
         <h3 className="font-extrabold text-foreground text-lg leading-snug line-clamp-2 group-hover:text-primary transition-colors">
           {title}
         </h3>
 
-        {/* Keywords */}
+        {/* ?�워???�그 목록 (최�? 4�??�시, ?�머지??+N ?�시) */}
         <div className="flex flex-wrap gap-1.5 mt-1">
           {parsedKeywords.slice(0, 4).map((kw) => (
             <span
@@ -83,11 +90,12 @@ export default function PostCard({
           )}
         </div>
 
-        {/* Spacer to push bottom section down */}
+        {/* 카드 ?�단 ?�션???�래�?밀?�내�??�한 ?�백 */}
         <div className="flex-1" />
 
-        {/* Bottom row: Divider and Author Info */}
+        {/* ?�단: 구분??�??�성???�보/마감 기한 */}
         <div className="pt-4 border-t border-border flex items-center justify-between">
+          {/* ?�성???�바?� �??�름 */}
           <div className="flex items-center gap-2">
             <Avatar className="w-6 h-6 border border-border">
               <AvatarFallback className="text-[10px] bg-primary/10 text-primary font-bold">
@@ -95,18 +103,19 @@ export default function PostCard({
               </AvatarFallback>
             </Avatar>
             <span className="text-sm font-semibold text-foreground">
-              {authorName ?? "익명"}
+              {authorName ?? "?�명"}
             </span>
           </div>
 
+          {/* 추천 ?�수(?�는 경우) �?마감??*/}
           <div className="text-xs font-medium text-muted-foreground flex items-center gap-2">
             {score !== undefined && score > 0 && (
-              <span className="text-primary bg-primary/10 px-1.5 py-0.5 rounded-md">★ {score}</span>
+              <span className="text-primary bg-primary/10 px-1.5 py-0.5 rounded-md">??{score}</span>
             )}
             {deadlineDate ? (
               <span>{deadlineDate.toLocaleDateString("ko-KR", { month: "short", day: "numeric" })} 마감</span>
             ) : (
-              <span>상시모집</span>
+              <span>?�시모집</span>
             )}
           </div>
         </div>
@@ -114,3 +123,4 @@ export default function PostCard({
     </Link>
   );
 }
+

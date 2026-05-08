@@ -2,9 +2,7 @@ import { useRef } from "react";
 
 type noop = (...args: any[]) => any;
 
-/**
- * usePersistFn instead of useCallback to reduce cognitive load
- */
+// * usePersistFn instead of useCallback to reduce cognitive load
 export function usePersistFn<T extends noop>(fn: T) {
   const fnRef = useRef<T>(fn);
   fnRef.current = fn;
@@ -18,3 +16,4 @@ export function usePersistFn<T extends noop>(fn: T) {
 
   return persistFn.current!;
 }
+

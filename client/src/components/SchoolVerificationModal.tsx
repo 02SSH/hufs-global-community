@@ -19,42 +19,48 @@ import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 
 interface SchoolVerificationModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onSuccess: () => void;
+  isOpen: boolean;    // 모달???�림/?�힘 ?�태
+  onClose: () => void; // 모달???�을 ???�출?�는 ?�수
+  onSuccess: () => void; // ?�증 ?�공 ???�출?�는 ?�수
 }
 
+// * [?�교 ?�증 모달 컴포?�트]
+// * 링커리어 ?��??�의 UI�?가�??�교 메일 ?�증 모달?�니??
+// * ?�메???�력 -> ?�증번호 발송 -> 번호 검�??�서�?진행?�니??
 export function SchoolVerificationModal({
   isOpen,
   onClose,
   onSuccess,
 }: SchoolVerificationModalProps) {
-  const [email, setEmail] = useState("");
-  const [otpCode, setOtpCode] = useState("");
-  const [step, setStep] = useState<"email" | "otp">("email");
-  const [timer, setTimer] = useState(180); // 3 minutes
-  const [isTimerActive, setIsTimerActive] = useState(false);
+  // --- ?�태 관�?---
+  const [email, setEmail] = useState(""); // ?�력???�메??  const [otpCode, setOtpCode] = useState(""); // ?�력??6?�리 ?�증번호
+  const [step, setStep] = useState<"email" | "otp">("email"); // ?�재 ?�계 (?�메???�력 / 번호 ?�력)
+  const [timer, setTimer] = useState(180); // ?��? ?�간 (�??�위, 기본 3�?
+  const [isTimerActive, setIsTimerActive] = useState(false); // ?�?�머 ?�성???��?
 
+  // --- API ?�출 (TRPC) ---
+  
+  // ?�증 메일 발송 ?�청
   const requestMutation = trpc.auth.requestEmailVerification.useMutation({
     onSuccess: () => {
-      setStep("otp");
-      setIsTimerActive(true);
-      setTimer(180);
-      toast.success("인증 번호가 발송되었습니다.");
+      setStep("otp"); // ?�음 ?�계(번호 ?�력)�??�동
+      setIsTimerActive(true); // ?�?�머 ?�작
+      setTimer(180); // ?�?�머 초기??      toast.success("?�증 번호가 발송?�었?�니??");
     },
     onError: (err) => toast.error(err.message),
   });
 
+  // ?�증 번호 검�??�청
   const verifyMutation = trpc.auth.verifyEmailCode.useMutation({
     onSuccess: () => {
-      toast.success("학교 인증이 완료되었습니다!");
-      onSuccess();
-      onClose();
+      toast.success("?�교 ?�증???�료?�었?�니??");
+      onSuccess(); // 부�?컴포?�트???�공 ?�림
+      onClose(); // 모달 ?�기
     },
     onError: (err) => toast.error(err.message),
   });
 
-  // Timer Logic
+  // --- ?�?�머 로직 ---
   useEffect(() => {
     let interval: NodeJS.Timeout;
     if (isTimerActive && timer > 0) {
@@ -62,12 +68,12 @@ export function SchoolVerificationModal({
         setTimer((prev) => prev - 1);
       }, 1000);
     } else if (timer === 0) {
-      setIsTimerActive(false);
+      setIsTimerActive(false); // ?�간 초과 ???�?�머 ?��?
     }
     return () => clearInterval(interval);
   }, [isTimerActive, timer]);
 
-  const formatTime = (seconds: number) => {
+  // �??�위�?MM:SS ?�식?�로 변??  const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${mins.toString().padStart(2, "0")}:${secs
@@ -75,19 +81,21 @@ export function SchoolVerificationModal({
       .padStart(2, "0")}`;
   };
 
-  const handleSendEmail = () => {
+  // --- ?�벤???�들??---
+
+  // 메일 발송 버튼 ?�릭 ??  const handleSendEmail = () => {
     if (!email.endsWith("@hufs.ac.kr") && !email.includes("@")) {
-      return toast.error("올바른 학교 이메일을 입력해 주세요.");
+      return toast.error("?�바�??�교 ?�메?�을 ?�력??주세??");
     }
     requestMutation.mutate({ email });
   };
 
-  const handleVerify = () => {
-    if (otpCode.length !== 6) return toast.error("6자리 인증 번호를 입력해 주세요.");
+  // ?�증 ?�료(?�인) 버튼 ?�릭 ??  const handleVerify = () => {
+    if (otpCode.length !== 6) return toast.error("6?�리 ?�증 번호�??�력??주세??");
     verifyMutation.mutate({ code: otpCode });
   };
 
-  const handleResend = () => {
+  // ?�증 번호 ?�전???�릭 ??  const handleResend = () => {
     requestMutation.mutate({ email });
   };
 
@@ -95,22 +103,22 @@ export function SchoolVerificationModal({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-[420px] rounded-3xl p-0 overflow-hidden border-none shadow-2xl">
         <div className="bg-white p-8">
+          {/* 모달 ?�단: ?�이�?�??�목 */}
           <DialogHeader className="flex flex-col items-center justify-center pb-6">
             <div className="w-16 h-16 bg-primary/10 rounded-2xl flex items-center justify-center mb-4 transition-transform hover:scale-110 duration-300">
               <GraduationCap className="w-10 h-10 text-primary" />
             </div>
             <DialogTitle className="text-2xl font-black text-center text-foreground">
-              학교 인증이 필요합니다
-            </DialogTitle>
+              ?�교 ?�증???�요?�니??            </DialogTitle>
             <DialogDescription className="text-center text-muted-foreground mt-2 break-keep">
-              마이캠퍼스의 모든 기능을 이용하려면<br />학교 이메일로 인증해 주세요.
+              마이캠퍼?�의 모든 기능???�용?�려�?br />?�교 ?�메?�로 ?�증??주세??
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-6 py-4">
-            {/* Email Input Section */}
+            {/* 1?�계: ?�교 ?�메???�력 ?�션 */}
             <div className="space-y-2">
-              <label className="text-xs font-bold text-muted-foreground ml-1">학교 이메일</label>
+              <label className="text-xs font-bold text-muted-foreground ml-1">?�교 ?�메??/label>
               <div className="flex gap-2">
                 <div className="relative flex-1">
                   <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
@@ -118,28 +126,28 @@ export function SchoolVerificationModal({
                     placeholder="waterbin@hufs.ac.kr"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    disabled={step === "otp"}
+                    disabled={step === "otp"} // 번호 ?�력 ?�계?�서???�정 불�?
                     className="pl-10 h-12 rounded-xl border-muted bg-muted/30 focus:bg-white transition-all font-medium"
                   />
                 </div>
+                {/* 2?�계?�서�?보이???�전??버튼 */}
                 {step === "otp" && (
                   <Button
                     variant="outline"
                     onClick={handleResend}
-                    disabled={requestMutation.isPending || isTimerActive && timer > 150}
+                    disabled={requestMutation.isPending || (isTimerActive && timer > 150)}
                     className="h-12 px-4 rounded-xl font-bold border-primary/20 text-primary hover:bg-primary/5 gap-2"
                   >
                     <RotateCcw className={`w-4 h-4 ${requestMutation.isPending ? 'animate-spin' : ''}`} />
-                    재전송
-                  </Button>
+                    ?�전??                  </Button>
                 )}
               </div>
             </div>
 
-            {/* OTP Input Section */}
+            {/* 2?�계: ?�증번호 ?�력 ?�션 (step??"otp"???�만 ?�시) */}
             {step === "otp" && (
               <div className="space-y-2 animate-in fade-in slide-in-from-top-4 duration-500">
-                <label className="text-xs font-bold text-muted-foreground ml-1">인증번호</label>
+                <label className="text-xs font-bold text-muted-foreground ml-1">?�증번호</label>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
                     <InputOTP
@@ -158,6 +166,7 @@ export function SchoolVerificationModal({
                         ))}
                       </InputOTPGroup>
                     </InputOTP>
+                    {/* ?�측 ?�단 ?�?�머 ?�시 */}
                     <span className={`absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold ${timer < 30 ? 'text-red-500' : 'text-primary'}`}>
                       {formatTime(timer)}
                     </span>
@@ -167,20 +176,21 @@ export function SchoolVerificationModal({
                     disabled={verifyMutation.isPending || timer === 0}
                     className="h-12 px-6 rounded-xl font-black shadow-lg shadow-primary/20"
                   >
-                    확인
+                    ?�인
                   </Button>
                 </div>
               </div>
             )}
           </div>
 
+          {/* 모달 ?�단 버튼 ?�션 */}
           <DialogFooter className="flex flex-col sm:flex-row gap-2 mt-8">
             <Button
               variant="ghost"
               onClick={onClose}
               className="flex-1 h-12 rounded-xl font-bold text-muted-foreground hover:bg-muted/50"
             >
-              다음에 하기
+              ?�음???�기
             </Button>
             <Button
               disabled={step === "email" || verifyMutation.isPending}
@@ -191,7 +201,7 @@ export function SchoolVerificationModal({
                   : "bg-muted text-muted-foreground cursor-not-allowed"
               }`}
             >
-              {verifyMutation.isPending ? "처리 중..." : "완료"}
+              {verifyMutation.isPending ? "처리 �?.." : "?�료"}
             </Button>
           </DialogFooter>
         </div>
@@ -199,3 +209,4 @@ export function SchoolVerificationModal({
     </Dialog>
   );
 }
+

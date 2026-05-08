@@ -1,75 +1,96 @@
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
 import dns from "dns";
+
+// ?�경 변??로드 (.env ?�일 ?�정 ?�용)
 dotenv.config();
 
-// IPv6 연결 불가 환경(Render 등)을 위해 IPv4 우선순위 설정
+// * [?�트?�크 ?�정]
+// * Render?� 같�? ?�경?�서??IPv6 ?�결??불안?�할 ???�습?�다.
+// * ?��? ?�결?�기 ?�해 DNS 조회 ??IPv4 주소�??�선?�으�??�용?�도�??�정?�니??
 if (typeof dns.setDefaultResultOrder === 'function') {
   dns.setDefaultResultOrder('ipv4first');
 }
 
 import { ENV } from "./_core/env";
 
+// * [메일 ?�송 객체 ?�정]
+// * nodemailer�??�용?�여 메일??보내�??�한 SMTP ?�정???�의?�니??
 const transporter = nodemailer.createTransport({
   host: ENV.smtp.host,
   port: ENV.smtp.port,
-  secure: ENV.smtp.secure,
+  secure: ENV.smtp.secure, // true: 465?�트(SSL), false: 587?�트(TLS)
   auth: {
     user: ENV.smtp.user,
     pass: ENV.smtp.pass,
   },
   tls: {
+    // ?�증?��? ?��? ?�증?�도 ?�용 (보안 ?�결 ?�슈 방�?)
     rejectUnauthorized: false,
   },
-  family: 4, // IPv4 강제 사용 (ENETUNREACH 에러 해결)
-  connectionTimeout: 15000,
+  // * [중요] ENETUNREACH ?�러 ?�결???�한 ?�정
+// * ?�정 ?�라?�드 ?�경?�서 IPv6�??�속???�도?�다 ?�패?�는 것을 방�??�기 ?�해
+// * DNS 조회�?IPv4(family: 4)�?강제?�니??
+  lookup: (hostname, options, callback) => {
+    return dns.lookup(hostname, { family: 4 }, callback);
+  },
+  family: 4, // IPv4 강제 ?�용
+  connectionTimeout: 15000, // ?�결 ?�?�아??(15�?
   greetingTimeout: 15000,
   socketTimeout: 15000,
 });
 
-// Verify SMTP connection on startup with more detail
+// * [SMTP ?�버 ?�결 ?�인]
+// * ?�버 ?�작 ???�정??메일 ?�버?� ?�신??가?�한지 초기 ?�스?��? ?�행?�니??
 transporter.verify((error, success) => {
   if (error) {
-    console.error("[Email] SMTP connection error detail:", {
+    console.error("[Email] SMTP ?�결 ?�류 ?�세 ?�보:", {
       code: error.code,
       command: error.command,
       message: error.message,
       host: ENV.smtp.host,
       port: ENV.smtp.port,
-      user: ENV.smtp.user ? "Present" : "Missing"
+      user: ENV.smtp.user ? "?�정?? : "?�락??
     });
   } else {
-    console.log("[Email] SMTP server is ready to take our messages");
+    console.log("[Email] SMTP ?�버가 ?�상?�으�?준비되?�습?�다.");
   }
 });
 
+// * [?�증 번호 발송 ?�수]
+// * ?�용?�의 ?�메?�로 6?�리 ?�증 번호가 ?�함??HTML 메일???�송?�니??
+// * @param email - ?�신???�메??주소
+// * @param code - ?�성??6?�리 ?�증 번호
 export async function sendVerificationCode(email: string, code: string) {
+  // 메일 ?�정???�락??경우 ?�러 처리
   if (!ENV.smtp.user || !ENV.smtp.pass) {
-    console.error("[Email] SMTP configuration is missing in ENV.");
-    throw new Error("서버의 메일 설정이 완료되지 않았습니다. 관리자에게 문의해 주세요.");
+    console.error("[Email] SMTP ?�경 변???�정???�락?�었?�니??");
+    throw new Error("?�버??메일 ?�정???�료?��? ?�았?�니?? 관리자?�게 문의??주세??");
   }
+
   const mailOptions = {
     from: ENV.smtp.user,
     to: email,
     replyTo: ENV.smtp.user,
-    subject: "[HUFSquare] 이메일 인증 번호 안내",
+    subject: "[HUFSquare] ?�메???�증 번호 ?�내",
+    // ?�용?�에�?보여�?메일 본문 (HTML)
     html: `
       <div style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 540px; margin: 0 auto; padding: 40px 20px; border: 1px solid #f0f0f0; border-radius: 16px;">
         <div style="text-align: center; margin-bottom: 30px;">
           <h1 style="color: #004a95; margin: 0; font-size: 24px; font-weight: 800;">HUFSquare</h1>
-          <p style="color: #666; margin-top: 8px;">학교 구성원 인증을 위한 번호입니다.</p>
+          <p style="color: #666; margin-top: 8px;">?�교 구성???�증???�한 번호?�니??</p>
         </div>
         
         <div style="background: #f8fafc; padding: 30px; text-align: center; border-radius: 12px; margin: 20px 0;">
-          <p style="margin: 0 0 16px 0; color: #475569; font-size: 14px;">아래의 6자리 인증 번호를 입력해 주세요.</p>
+          <p style="margin: 0 0 16px 0; color: #475569; font-size: 14px;">?�래??6?�리 ?�증 번호�??�력??주세??</p>
           <div style="font-size: 40px; font-weight: 800; letter-spacing: 8px; color: #004a95;">
             ${code}
           </div>
         </div>
         
         <div style="color: #94a3b8; font-size: 13px; line-height: 1.6;">
-          <p style="margin: 0;">* 이 인증 번호는 발송 후 5분 동안만 유효합니다.</p>
-          <p style="margin: 4px 0 0 0;">* 본인이 요청하지 않은 경우 이 메일을 안전하게 무시하셔도 됩니다.</p>
+          <p style="margin: 0;">* ???�증 번호??발송 ??5�??�안�??�효?�니??</p>
+          <p style="margin: 4px 0 0 0;">* 본인???�청?��? ?��? 경우 ??메일???�전?�게 무시?�셔???�니??</p>
         </div>
         
         <div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #f0f0f0; text-align: center;">
@@ -80,32 +101,34 @@ export async function sendVerificationCode(email: string, code: string) {
   };
 
   try {
-    // 20초 후 강제 타임아웃되는 프로미스와 경쟁
+    // 메일 발송 ??무한 ?�기�? 방�??�기 ?�해 20�??�?�아???�정
     const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error("메일 서버 응답 시간을 초과했습니다. (20s)")), 20000)
+      setTimeout(() => reject(new Error("메일 ?�버 ?�답 ?�간??초과?�습?�다. (20�?")), 20000)
     );
 
+    // ?�제 발송�??�?�아??�?먼�? ?�나??것을 ?�행
     await Promise.race([
       transporter.sendMail(mailOptions),
       timeoutPromise
     ]);
     
-    console.log(`[Email] Verification code sent to ${email}`);
+    console.log(`[Email] ?�증 번호가 ${email}�??�공?�으�?발송?�었?�니??`);
   } catch (error: any) {
-    console.error("[Email] Failed to send email:", error);
-    throw new Error(`이메일 발송 실패: ${error.message}`);
+    console.error("[Email] 메일 발송 ?�패:", error);
+    throw new Error(`?�메??발송 ?�패: ${error.message}`);
   }
 }
 
-// ─── Test Block (Run with: npx tsx server/email.ts) ──────────────────────────
+// ?�?�?� ?�스??블록 (?�독 ?�행 ?? npx tsx server/email.ts) ?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("email.ts")) {
   const testEmail = process.env.SMTP_USER;
   if (!testEmail) {
-    console.error("❌ SMTP_USER 환경 변수가 설정되지 않았습니다. .env 파일을 확인해 주세요.");
+    console.error("??SMTP_USER ?�경 변?��? ?�정?��? ?�았?�니??");
   } else {
-    console.log(`[Test] Sending test email to ${testEmail}...`);
+    console.log(`[?�스?? ${testEmail}�??�스??메일??발송?�니??..`);
     sendVerificationCode(testEmail, "123456")
-      .then(() => console.log("✅ 테스트 메일 발송 성공! 보낸 편지함을 확인해 보세요."))
-      .catch((err) => console.error("❌ 테스트 메일 발송 실패:", err.message));
+      .then(() => console.log("???�스??메일 발송 ?�공! 보낸 ?��??�을 ?�인??보세??"))
+      .catch((err) => console.error("???�스??메일 발송 ?�패:", err.message));
   }
 }
+
