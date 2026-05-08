@@ -16,33 +16,38 @@ import {
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
+// * 데이터베이스 연결 관리를 위한 변수
 let _db: ReturnType<typeof drizzle> | null = null;
 
+// * 데이터베이스 인스턴스를 가져오는 함수 (싱글톤 패턴)
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
       const queryClient = postgres(process.env.DATABASE_URL);
       _db = drizzle(queryClient);
     } catch (error) {
-      console.warn("[Database] Failed to connect:", error);
+      console.warn("[Database] 연결 실패:", error);
       _db = null;
     }
   }
   return _db;
 }
 
-// ─── Users ────────────────────────────────────────────────────────────────────
+// ─── 사용자(Users) 관련 함수 ───────────────────────────────────────────────────
 
+// * 사용자 정보를 생성하거나 이미 있다면 업데이트(Upsert)하는 함수
 export async function upsertUser(user: InsertUser): Promise<void> {
-  if (!user.openId) throw new Error("User openId is required for upsert");
+  if (!user.openId) throw new Error("사용자 openId가 필요합니다.");
   const db = await getDb();
-  if (!db) { console.warn("[Database] Cannot upsert user: database not available"); return; }
+  if (!db) { console.warn("[Database] DB 사용 불가능"); return; }
 
   const values: InsertUser = { openId: user.openId };
   const updateSet: Record<string, unknown> = {};
 
   const textFields = ["name", "email", "loginMethod"] as const;
   type TextField = (typeof textFields)[number];
+  
+  // 변경된 필드만 추출하여 업데이트 세트 구성
   const assignNullable = (field: TextField) => {
     const value = user[field];
     if (value === undefined) return;
@@ -53,14 +58,19 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   textFields.forEach(assignNullable);
 
   if (user.lastSignedIn !== undefined) { values.lastSignedIn = user.lastSignedIn; updateSet.lastSignedIn = user.lastSignedIn; }
+  
+  // 관리자 여부 확인 (환경변수의 OWNER_OPEN_ID와 일치하면 admin 부여)
   if (user.role !== undefined) { values.role = user.role; updateSet.role = user.role; }
   else if (user.openId === ENV.ownerOpenId) { values.role = "admin"; updateSet.role = "admin"; }
+  
   if (!values.lastSignedIn) values.lastSignedIn = new Date();
   if (Object.keys(updateSet).length === 0) updateSet.lastSignedIn = new Date();
 
+  // openId가 충돌(중복)될 경우 정보를 업데이트
   await db.insert(users).values(values).onConflictDoUpdate({ target: users.openId, set: updateSet });
 }
 
+// * Kakao OpenID로 사용자 정보를 조회하는 함수
 export async function getUserByOpenId(openId: string) {
   const db = await getDb();
   if (!db) return undefined;
@@ -68,20 +78,23 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+// * 모든 사용자 목록을 최신순으로 가져오는 함수 (관리자용)
 export async function getAllUsers() {
   const db = await getDb();
   if (!db) return [];
   return db.select().from(users).orderBy(desc(users.createdAt));
 }
 
+// * 특정 ID의 사용자를 삭제하는 함수
 export async function deleteUser(id: number) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("DB 사용 불가능");
   await db.delete(users).where(eq(users.id, id));
 }
 
-// ─── Profiles ─────────────────────────────────────────────────────────────────
+// ─── 프로필(Profiles) 관련 함수 ───────────────────────────────────────────────
 
+// * 특정 사용자의 프로필 정보를 조회하는 함수
 export async function getProfileByUserId(userId: number) {
   const db = await getDb();
   if (!db) return undefined;
@@ -89,9 +102,10 @@ export async function getProfileByUserId(userId: number) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+// * 프로필 정보를 생성하거나 업데이트하는 함수
 export async function upsertProfile(data: InsertProfile) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("DB 사용 불가능");
   await db
     .insert(profiles)
     .values(data)
@@ -107,12 +121,13 @@ export async function upsertProfile(data: InsertProfile) {
   return getProfileByUserId(data.userId);
 }
 
-// ─── Posts ────────────────────────────────────────────────────────────────────
+// ─── 게시글(Posts) 관련 함수 ────────────────────────────────────────────────────
 
+// * 필터 조건에 맞는 게시글 목록을 검색하여 반환하는 함수
 export async function listPosts(opts: {
   category?: "동아리" | "학회" | "스터디";
-  keyword?: string;
-  search?: string;
+  keyword?: string; // 키워드 전용 검색
+  search?: string;  // 제목+키워드 통합 검색
   status?: "모집중" | "마감";
   sort?: "latest" | "deadline";
   limit?: number;
@@ -126,12 +141,12 @@ export async function listPosts(opts: {
   if (opts.status) conditions.push(eq(posts.status, opts.status));
   
   if (opts.keyword) {
-    // Strict keyword matching (only in keywords column)
+    // 키워드 컬럼에서만 검색
     conditions.push(like(posts.keywords, `%${opts.keyword}%`));
   }
   
   if (opts.search) {
-    // General search (title OR keywords)
+    // 제목 또는 키워드에서 통합 검색
     conditions.push(
       or(
         like(posts.title, `%${opts.search}%`),
@@ -150,8 +165,8 @@ export async function listPosts(opts: {
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(
       opts.sort === "deadline"
-        ? sql`CASE WHEN ${posts.deadline} IS NULL THEN 1 ELSE 0 END, ${posts.deadline} ASC`
-        : desc(posts.createdAt)
+        ? sql`CASE WHEN ${posts.deadline} IS NULL THEN 1 ELSE 0 END, ${posts.deadline} ASC` // 마감기한 순 (기한 없는 건 뒤로)
+        : desc(posts.createdAt) // 최신순
     )
     .limit(opts.limit ?? 20)
     .offset(opts.offset ?? 0);
@@ -159,6 +174,7 @@ export async function listPosts(opts: {
   return query;
 }
 
+// * 게시글 상세 정보(작성자 정보 포함)를 조회하는 함수
 export async function getPostById(id: number) {
   const db = await getDb();
   if (!db) return undefined;
@@ -177,46 +193,53 @@ export async function getPostById(id: number) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+// * 새로운 게시글을 작성하는 함수
 export async function createPost(data: InsertPost) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("DB 사용 불가능");
   const result = await db.insert(posts).values(data).returning({ id: posts.id });
   return getPostById(result[0].id);
 }
 
+// * 게시글을 수정하는 함수
 export async function updatePost(id: number, data: Partial<InsertPost>) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("DB 사용 불가능");
   await db.update(posts).set(data).where(eq(posts.id, id));
   return getPostById(id);
 }
 
+// * 게시글을 삭제하는 함수
 export async function deletePost(id: number) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("DB 사용 불가능");
   await db.delete(posts).where(eq(posts.id, id));
 }
 
+// * 조회수를 1 증가시키는 함수
 export async function incrementViewCount(id: number) {
   const db = await getDb();
   if (!db) return;
   await db.update(posts).set({ viewCount: sql`${posts.viewCount} + 1` }).where(eq(posts.id, id));
 }
 
+// * 특정 작성자가 쓴 게시글 목록을 조회하는 함수
 export async function getPostsByAuthor(authorId: number) {
   const db = await getDb();
   if (!db) return [];
   return db.select().from(posts).where(eq(posts.authorId, authorId)).orderBy(desc(posts.createdAt));
 }
 
-// ─── Email Verification ───────────────────────────────────────────────────────
+// ─── 이메일 인증(Email Verification) 관련 함수 ─────────────────────────────────
 
+// * 생성된 이메일 인증 코드를 저장하는 함수
 export async function createEmailVerification(data: { userId: number; email: string; code: string; expiresAt: Date }) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("DB 사용 불가능");
   await db.insert(emailVerifications).values(data);
 }
 
+// * 특정 유저의 인증 코드가 맞는지 확인하는 함수
 export async function getEmailVerification(userId: number, code: string) {
   const db = await getDb();
   if (!db) return undefined;
@@ -228,20 +251,23 @@ export async function getEmailVerification(userId: number, code: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+// * 인증 시도 후 기존 인증 기록을 삭제하는 함수
 export async function deleteEmailVerification(userId: number) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("DB 사용 불가능");
   await db.delete(emailVerifications).where(eq(emailVerifications.userId, userId));
 }
 
+// * 사용자의 학교 인증 상태를 완료로 업데이트하는 함수
 export async function updateUserVerification(userId: number, email: string) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("DB 사용 불가능");
   await db.update(users).set({ isVerified: 1, verifiedEmail: email }).where(eq(users.id, userId));
 }
 
-// ─── Applications ─────────────────────────────────────────────────────────────
+// ─── 모집 신청(Applications) 관련 함수 ──────────────────────────────────────────
 
+// * 특정 유저가 해당 게시글에 이미 신청했는지 확인하는 함수
 export async function getApplicationByPostAndUser(postId: number, applicantId: number) {
   const db = await getDb();
   if (!db) return undefined;
@@ -253,13 +279,15 @@ export async function getApplicationByPostAndUser(postId: number, applicantId: n
   return result.length > 0 ? result[0] : undefined;
 }
 
+// * 모집 신청서를 생성하는 함수
 export async function createApplication(data: InsertApplication) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("DB 사용 불가능");
   const result = await db.insert(applications).values(data).returning();
   return result[0];
 }
 
+// * 특정 게시물에 달린 모든 신청서 목록을 조회하는 함수 (작성자용)
 export async function getApplicationsByPost(postId: number) {
   const db = await getDb();
   if (!db) return [];
@@ -275,6 +303,7 @@ export async function getApplicationsByPost(postId: number) {
     .orderBy(desc(applications.createdAt));
 }
 
+// * 특정 사용자가 신청한 내역들을 조회하는 함수 (내 신청 현황용)
 export async function getApplicationsByUser(applicantId: number) {
   const db = await getDb();
   if (!db) return [];
@@ -289,19 +318,21 @@ export async function getApplicationsByUser(applicantId: number) {
     .orderBy(desc(applications.createdAt));
 }
 
+// * 신청서의 상태(수락/거절)를 업데이트하는 함수
 export async function updateApplicationStatus(
   id: number,
   status: Application["status"]
 ) {
   const db = await getDb();
-  if (!db) throw new Error("Database not available");
+  if (!db) throw new Error("DB 사용 불가능");
   await db.update(applications).set({ status }).where(eq(applications.id, id));
   const rows = await db.select().from(applications).where(eq(applications.id, id)).limit(1);
   return rows[0];
 }
 
-// ─── Recommendation ───────────────────────────────────────────────────────────
+// ─── 추천 시스템(Recommendation) 관련 함수 ───────────────────────────────────────
 
+// * 사용자의 관심 키워드와 매칭되는 추천 게시글을 가져오는 함수
 export async function getRecommendedPosts(userId: number, limit = 6) {
   const db = await getDb();
   if (!db) return [];
@@ -309,7 +340,7 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
   // 사용자 프로필 키워드 조회
   const profile = await getProfileByUserId(userId);
   if (!profile?.keywords) {
-    // 키워드 없으면 최신 모집중 게시글 반환
+    // 설정된 키워드가 없으면 일반 최신 모집 게시글 반환
     return db
       .select({ post: posts, authorName: users.name })
       .from(posts)
@@ -336,7 +367,7 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
       .limit(limit);
   }
 
-  // 키워드 매칭: 각 키워드에 대해 LIKE 조건 생성
+  // 키워드 매칭: 사용자의 각 키워드에 대해 LIKE 조건 생성
   const keywordConditions = userKeywords.map((kw) => like(posts.keywords, `%${kw}%`));
   const allPosts = await db
     .select({ post: posts, authorName: users.name })
@@ -346,7 +377,7 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
     .orderBy(desc(posts.createdAt))
     .limit(limit * 3);
 
-  // 매칭 점수 계산 후 정렬
+  // 매칭 점수 계산 (사용자 키워드와 게시물 키워드가 얼마나 겹치는지)
   const scored = allPosts.map((row) => {
     let score = 0;
     try {
@@ -358,6 +389,7 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
     return { ...row, score };
   });
 
+  // 점수가 높은 순으로 정렬하여 반환
   scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, limit);
 }

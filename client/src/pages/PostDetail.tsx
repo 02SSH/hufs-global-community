@@ -39,39 +39,53 @@ import {
 } from "lucide-react";
 import { Link } from "wouter";
 
+// * 카테고리별 배지 스타일 정의
 const CATEGORY_STYLES: Record<string, string> = {
   동아리: "bg-blue-100 text-blue-700 border-blue-200",
   학회: "bg-teal-100 text-teal-700 border-teal-200",
   스터디: "bg-pink-100 text-pink-700 border-pink-200",
 };
 
+// * [게시글 상세 페이지 컴포넌트]
+// * 특정 모집 글의 상세 내용을 보여주고, 신청/수정/삭제 기능을 제공합니다.
 export default function PostDetail() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<{ id: string }>(); // URL 파라미터에서 게시글 ID 추출
   const postId = parseInt(id ?? "0");
   const [, navigate] = useLocation();
   const { user, isAuthenticated } = useAuth();
   const utils = trpc.useUtils();
 
-  const [applyDialogOpen, setApplyDialogOpen] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [introduction, setIntroduction] = useState("");
+  // --- 상태 관리 ---
+  const [applyDialogOpen, setApplyDialogOpen] = useState(false); // 신청 모달 열림 여부
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false); // 삭제 확인 모달 열림 여부
+  const [introduction, setIntroduction] = useState(""); // 신청 시 한 줄 소개 내용
 
+  // --- 데이터 조회 (tRPC) ---
+
+  // 1. 게시글 상세 정보 조회
   const { data, isLoading, error } = trpc.post.get.useQuery({ id: postId }, { enabled: !!postId });
+  
+  // 2. 나의 신청 내역 확인 (이미 신청했는지 확인용)
   const { data: myApplication } = trpc.application.checkMyApplication.useQuery(
     { postId },
     { enabled: isAuthenticated && !!postId, refetchInterval: 30000 }
   );
+
+  // 3. 신청자 목록 조회 (작성자 또는 관리자만 가능)
   const { data: applicationList } = trpc.application.listByPost.useQuery(
     { postId },
     { enabled: isAuthenticated && (data?.post.authorId === user?.id || user?.role === "admin") }
   );
 
+  // --- 뮤테이션 (데이터 변경) ---
+
+  // 1. 모집 신청 제출
   const applyMutation = trpc.application.submit.useMutation({
     onSuccess: () => {
       toast.success("신청이 완료되었습니다!");
       setApplyDialogOpen(false);
       setIntroduction("");
-      utils.application.checkMyApplication.invalidate({ postId });
+      utils.application.checkMyApplication.invalidate({ postId }); // 신청 정보 갱신
     },
     onError: (err) => {
       if (err.data?.code === "CONFLICT") {
@@ -83,6 +97,7 @@ export default function PostDetail() {
     },
   });
 
+  // 2. 게시글 삭제
   const deleteMutation = trpc.post.delete.useMutation({
     onSuccess: () => {
       toast.success("게시글이 삭제되었습니다.");
@@ -91,14 +106,16 @@ export default function PostDetail() {
     onError: () => toast.error("삭제에 실패했습니다."),
   });
 
+  // 3. 신청 상태 변경 (수락/거절)
   const updateStatusMutation = trpc.application.updateStatus.useMutation({
     onSuccess: (updated) => {
       toast.success(`신청을 ${updated?.status}했습니다.`);
-      utils.application.listByPost.invalidate({ postId });
+      utils.application.listByPost.invalidate({ postId }); // 목록 갱신
     },
     onError: () => toast.error("처리에 실패했습니다."),
   });
 
+  // 로딩 상태 처리
   if (isLoading) {
     return (
       <Layout>
@@ -113,6 +130,7 @@ export default function PostDetail() {
     );
   }
 
+  // 에러 또는 데이터 없음 처리
   if (error || !data) {
     return (
       <Layout>
@@ -129,11 +147,12 @@ export default function PostDetail() {
   const { post, authorName, authorKeywords } = data;
   const isAuthor = user?.id === post.authorId;
   const isAdmin = user?.role === "admin";
-  const canManage = isAuthor || isAdmin;
+  const canManage = isAuthor || isAdmin; // 수정/삭제 권한 확인
   const deadlineDate = post.deadline ? new Date(post.deadline) : null;
   const isExpired = deadlineDate ? deadlineDate < new Date() : false;
   const displayStatus = isExpired ? "마감" : post.status;
 
+  // 키워드 데이터 파싱 (JSON 문자열 -> 배열)
   let parsedKeywords: string[] = [];
   try { parsedKeywords = JSON.parse(post.keywords ?? "[]"); } catch { /* ignore */ }
 
@@ -146,7 +165,7 @@ export default function PostDetail() {
     <Layout>
       <div className="container py-12">
         <div className="max-w-6xl mx-auto">
-          {/* Back Button */}
+          {/* 뒤로가기 버튼 */}
           <Link href="/board">
             <Button variant="ghost" size="sm" className="gap-2 mb-8 text-muted-foreground hover:text-foreground p-0">
               <ArrowLeft className="w-5 h-5" />
@@ -155,9 +174,9 @@ export default function PostDetail() {
           </Link>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-            {/* Left Column: Content */}
+            {/* 왼쪽 컬럼: 본문 내용 */}
             <div className="lg:col-span-2 space-y-10">
-              {/* Title Section */}
+              {/* 제목 및 메타 정보 섹션 */}
               <div>
                 <h1 className="text-3xl md:text-4xl font-black text-foreground mb-6 leading-tight">
                   {post.title}
@@ -183,7 +202,7 @@ export default function PostDetail() {
                 </div>
               </div>
 
-              {/* Body Content */}
+              {/* 본문 섹션 */}
               <div>
                 <h2 className="text-xl font-bold text-foreground mb-6">프로젝트/스터디 소개</h2>
                 <div className="prose prose-slate max-w-none text-foreground whitespace-pre-wrap leading-relaxed text-lg">
@@ -191,7 +210,7 @@ export default function PostDetail() {
                 </div>
               </div>
 
-              {/* Admin/Author Actions */}
+              {/* 관리자/작성자 전용 액션 (수정/삭제) */}
               {canManage && (
                 <div className="flex gap-3 pt-6">
                   <Link href={`/post/${post.id}/edit`} className="flex-1">
@@ -211,7 +230,7 @@ export default function PostDetail() {
                 </div>
               )}
 
-              {/* Applicant List (for Author/Admin) */}
+              {/* 신청자 목록 섹션 (작성자/관리자에게만 표시) */}
               {canManage && applicationList && applicationList.length > 0 && (
                 <div className="mt-12 pt-12 border-t border-border">
                   <h2 className="font-black text-xl mb-6 flex items-center gap-2">
@@ -236,6 +255,7 @@ export default function PostDetail() {
                           </div>
                           <p className="text-sm text-muted-foreground">{application.introduction}</p>
                         </div>
+                        {/* 신청이 '대기중'인 경우에만 수락/거절 버튼 표시 */}
                         {application.status === "대기중" && (
                           <div className="flex gap-2">
                             <Button
@@ -264,10 +284,10 @@ export default function PostDetail() {
               )}
             </div>
 
-            {/* Right Column: Sticky Sidebar */}
+            {/* 오른쪽 컬럼: 정보 카드 사이드바 (스크롤 시 고정) */}
             <div className="lg:col-span-1">
               <div className="sticky top-28 space-y-6">
-                {/* Info Card */}
+                {/* 상세 정보 요약 카드 */}
                 <div className="bg-card rounded-3xl border border-border p-8 shadow-sm">
                   <div className="grid grid-cols-2 gap-y-6 gap-x-4 mb-8 text-sm">
                     <div>
@@ -305,7 +325,7 @@ export default function PostDetail() {
                     </div>
                   </div>
 
-                  {/* Apply Button */}
+                  {/* 신청 버튼 섹션 (작성자가 아닌 경우에만 표시) */}
                   {!isAuthor && (
                     <div className="space-y-4">
                       {myApplication ? (
@@ -327,6 +347,7 @@ export default function PostDetail() {
                   )}
                 </div>
 
+                {/* 작성자 간이 정보 섹션 */}
                 <div className="bg-muted/30 rounded-3xl p-6 flex items-center gap-4 border border-border/50">
                   <div className="w-12 h-12 rounded-2xl bg-white shadow-sm flex items-center justify-center font-black text-primary text-xl flex-shrink-0">
                     {authorName?.[0] ?? "U"}
@@ -350,7 +371,7 @@ export default function PostDetail() {
         </div>
       </div>
 
-      {/* Apply Dialog */}
+      {/* [신청 모달] */}
       <Dialog open={applyDialogOpen} onOpenChange={setApplyDialogOpen}>
         <DialogContent>
           <DialogHeader>
@@ -386,7 +407,7 @@ export default function PostDetail() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirm */}
+      {/* [삭제 확인 모달] */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

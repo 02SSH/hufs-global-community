@@ -12,25 +12,31 @@ import { toast } from "sonner";
 import { ArrowLeft, Plus, X } from "lucide-react";
 import { Link } from "wouter";
 
+// 타입 정의
 type Category = "동아리" | "학회" | "스터디";
 type MeetingType = "온라인" | "오프라인" | "온오프라인" | "미정";
 
+// 옵션 목록
 const CATEGORY_OPTIONS: Category[] = ["동아리", "학회", "스터디"];
 const MEETING_OPTIONS: MeetingType[] = ["온라인", "오프라인", "온오프라인", "미정"];
 
+// * 추천 키워드 목록 (사용자가 클릭하여 쉽게 추가할 수 있도록 제공)
 const SUGGESTED_KEYWORDS = [
   "프로그래밍", "AI", "데이터분석", "디자인", "영어", "일본어", "중국어",
   "취업", "스타트업", "봉사", "음악", "스포츠", "독서", "토론", "연구",
   "마케팅", "경제", "법학", "의학", "공학",
 ];
 
+// * [게시글 작성/수정 페이지 컴포넌트]
+// * 새로운 모집 글을 작성하거나 기존 글을 수정하는 폼을 제공합니다.
 export default function PostForm() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<{ id: string }>(); // URL에 ID가 있으면 수정 모드
   const isEdit = !!id;
   const postId = id ? parseInt(id) : undefined;
   const [, navigate] = useLocation();
   const { isAuthenticated } = useAuth();
 
+  // --- 폼 상태 관리 ---
   const [category, setCategory] = useState<Category>("동아리");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -40,11 +46,13 @@ export default function PostForm() {
   const [keywords, setKeywords] = useState<string[]>([]);
   const [keywordInput, setKeywordInput] = useState("");
 
+  // [수정 모드일 경우] 기존 게시글 데이터 조회
   const { data: existingPost } = trpc.post.get.useQuery(
     { id: postId! },
     { enabled: isEdit && !!postId }
   );
 
+  // 데이터 조회 성공 시 폼 상태에 채워넣기
   useEffect(() => {
     if (existingPost) {
       const { post } = existingPost;
@@ -61,6 +69,9 @@ export default function PostForm() {
     }
   }, [existingPost]);
 
+  // --- 뮤테이션 (생성/수정 API) ---
+
+  // 게시글 생성
   const createMutation = trpc.post.create.useMutation({
     onSuccess: (data) => {
       toast.success("모집 글이 등록되었습니다!");
@@ -76,6 +87,7 @@ export default function PostForm() {
     },
   });
 
+  // 게시글 수정
   const updateMutation = trpc.post.update.useMutation({
     onSuccess: (data) => {
       toast.success("수정되었습니다!");
@@ -91,8 +103,10 @@ export default function PostForm() {
     }
   });
 
+  // * 폼 제출 처리 함수
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // 기본적인 유효성 검사
     if (!title.trim() || !content.trim()) {
       toast.error("제목과 내용을 입력해주세요.");
       return;
@@ -101,6 +115,7 @@ export default function PostForm() {
       toast.error("내용을 좀 더 길게 작성해주세요. (최소 10자)");
       return;
     }
+    
     const payload = {
       category,
       title: title.trim(),
@@ -110,6 +125,7 @@ export default function PostForm() {
       meetingType,
       keywords,
     };
+
     if (isEdit && postId) {
       updateMutation.mutate({ id: postId, data: payload });
     } else {
@@ -117,6 +133,7 @@ export default function PostForm() {
     }
   };
 
+  // * 키워드 추가 함수
   const addKeyword = (kw: string) => {
     const trimmed = kw.trim();
     if (!trimmed || keywords.includes(trimmed) || keywords.length >= 10) return;
@@ -124,10 +141,12 @@ export default function PostForm() {
     setKeywordInput("");
   };
 
+  // * 키워드 제거 함수
   const removeKeyword = (kw: string) => {
     setKeywords(keywords.filter((k) => k !== kw));
   };
 
+  // 로그인하지 않은 경우 안내 메시지 표시
   if (!isAuthenticated) {
     return (
       <Layout>
@@ -145,6 +164,7 @@ export default function PostForm() {
     <Layout>
       <div className="container py-8">
         <div className="max-w-2xl mx-auto">
+          {/* 뒤로가기 링크 */}
           <Link href="/board">
             <Button variant="ghost" size="sm" className="gap-1.5 mb-6 text-muted-foreground">
               <ArrowLeft className="w-4 h-4" />
@@ -160,7 +180,7 @@ export default function PostForm() {
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Category */}
+            {/* [카테고리 선택] */}
             <div className="space-y-2">
               <Label className="font-semibold">카테고리 *</Label>
               <div className="flex gap-2">
@@ -185,7 +205,7 @@ export default function PostForm() {
               </div>
             </div>
 
-            {/* Meeting Type */}
+            {/* [진행 방식 선택] */}
             <div className="space-y-2">
               <Label className="font-semibold">진행 방식 *</Label>
               <div className="flex gap-2">
@@ -206,7 +226,7 @@ export default function PostForm() {
               </div>
             </div>
 
-            {/* Title */}
+            {/* [제목 입력] */}
             <div className="space-y-2">
               <Label htmlFor="title" className="font-semibold">제목 *</Label>
               <Input
@@ -219,7 +239,7 @@ export default function PostForm() {
               />
             </div>
 
-            {/* Content */}
+            {/* [본문 입력] */}
             <div className="space-y-2">
               <Label htmlFor="content" className="font-semibold">내용 *</Label>
               <Textarea
@@ -233,7 +253,7 @@ export default function PostForm() {
               />
             </div>
 
-            {/* Capacity & Deadline */}
+            {/* [인원 및 마감일] */}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="capacity" className="font-semibold">모집 인원 *</Label>
@@ -261,13 +281,13 @@ export default function PostForm() {
               </div>
             </div>
 
-            {/* Keywords */}
+            {/* [키워드 태그 관리] */}
             <div className="space-y-3">
               <Label className="font-semibold">
                 키워드 태그 <span className="text-muted-foreground font-normal">(최대 10개)</span>
               </Label>
 
-              {/* Selected keywords */}
+              {/* 선택된 키워드 표시 */}
               {keywords.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {keywords.map((kw) => (
@@ -284,7 +304,7 @@ export default function PostForm() {
                 </div>
               )}
 
-              {/* Input */}
+              {/* 키워드 직접 입력 */}
               <div className="flex gap-2">
                 <Input
                   value={keywordInput}
@@ -307,7 +327,7 @@ export default function PostForm() {
                 </Button>
               </div>
 
-              {/* Suggestions */}
+              {/* 추천 키워드 목록 */}
               <div className="flex flex-wrap gap-1.5">
                 {SUGGESTED_KEYWORDS.filter((kw) => !keywords.includes(kw)).slice(0, 12).map((kw) => (
                   <button
@@ -323,7 +343,7 @@ export default function PostForm() {
               </div>
             </div>
 
-            {/* Submit */}
+            {/* [제출 및 취소 버튼] */}
             <div className="flex gap-3 pt-2">
               <Button type="button" variant="outline" onClick={() => history.back()} className="flex-1">
                 취소
