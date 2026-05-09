@@ -52,10 +52,10 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   
   // 변경된 필드만 추출하여 업데이트 세트 구성
   const assignNullable = (field: TextField) => {
-    const value = user[field];
+    const value = (user as any)[field];
     if (value === undefined) return;
     const normalized = value ?? null;
-    values[field] = normalized;
+    (values as any)[field] = normalized;
     updateSet[field] = normalized;
   };
   textFields.forEach(assignNullable);

@@ -115,13 +115,22 @@ export function SchoolVerificationModal({
                 <div className="relative flex-1">
                   <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
                   <Input
-                    placeholder="waterbin@hufs.ac.kr"
+                    placeholder="email@hufs.ac.kr"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    disabled={step === "otp"}
+                    disabled={step === "otp" || requestMutation.isPending}
                     className="pl-10 h-12 rounded-xl border-muted bg-muted/30 focus:bg-white transition-all font-medium"
                   />
                 </div>
+                {step === "email" && (
+                  <Button
+                    onClick={handleSendEmail}
+                    disabled={requestMutation.isPending || !email.includes("@")}
+                    className="h-12 px-6 rounded-xl font-bold shadow-lg shadow-primary/10"
+                  >
+                    {requestMutation.isPending ? "발송 중" : "인증 요청"}
+                  </Button>
+                )}
                 {step === "otp" && (
                   <Button
                     variant="outline"
@@ -183,15 +192,14 @@ export function SchoolVerificationModal({
               다음에 하기
             </Button>
             <Button
-              disabled={step === "email" || verifyMutation.isPending}
               onClick={handleVerify}
               className={`flex-1 h-12 rounded-xl font-black shadow-xl transition-all ${
-                step === "otp" 
+                step === "otp" && otpCode.length === 6
                   ? "bg-primary shadow-primary/25" 
                   : "bg-muted text-muted-foreground cursor-not-allowed"
               }`}
             >
-              {verifyMutation.isPending ? "처리 중..." : "완료"}
+              {verifyMutation.isPending ? "처리 중..." : "인증 완료"}
             </Button>
           </DialogFooter>
         </div>

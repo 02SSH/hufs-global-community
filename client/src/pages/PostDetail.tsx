@@ -37,6 +37,7 @@ import {
   Trash2,
   CheckCircle,
   ClipboardList,
+  MessageSquare,
 } from "lucide-react";
 import { Link } from "wouter";
 

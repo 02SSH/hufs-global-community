@@ -31,6 +31,7 @@ import { sendVerificationCode } from "./email";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { ENV } from "./_core/env";
 
 // ─── Zod 스키마 (데이터 검증 도구) ───────────────────────────────────────────────────
 
