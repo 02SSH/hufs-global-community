@@ -11,6 +11,7 @@ import PostForm from "./pages/PostForm";
 import Profile from "./pages/Profile";
 import MyPage from "./pages/MyPage";
 import Admin from "./pages/Admin";
+import Messages from "./pages/Messages";
 
 function Router() {
   return (
@@ -23,6 +24,7 @@ function Router() {
       <Route path="/profile" component={Profile} />
       <Route path="/mypage" component={MyPage} />
       <Route path="/admin" component={Admin} />
+      <Route path="/messages" component={Messages} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />
     </Switch>

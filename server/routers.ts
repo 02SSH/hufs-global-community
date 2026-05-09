@@ -22,6 +22,10 @@ import {
   getEmailVerification,
   deleteEmailVerification,
   updateUserVerification,
+  sendMessage,
+  getMessages,
+  getConversations,
+  markMessagesAsRead,
 } from "./db";
 import { sendVerificationCode } from "./email";
 import { COOKIE_NAME } from "@shared/const";
@@ -381,6 +385,52 @@ export const appRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: "본인은 삭제할 수 없습니다." });
         }
         await deleteUser(input.userId);
+        return { success: true };
+      }),
+  }),
+  
+  // [메시지 관련 API]
+  message: router({
+    // 메시지 전송
+    send: protectedProcedure
+      .input(
+        z.object({
+          receiverId: z.number(),
+          postId: z.number().optional(),
+          content: z.string().min(1).max(1000),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (input.receiverId === ctx.user.id) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "본인에게는 메시지를 보낼 수 없습니다." });
+        }
+        return sendMessage({
+          senderId: ctx.user.id,
+          receiverId: input.receiverId,
+          postId: input.postId ?? null,
+          content: input.content,
+        });
+      }),
+
+    // 대화 내역 조회
+    list: protectedProcedure
+      .input(z.object({ otherUserId: z.number() }))
+      .query(async ({ ctx, input }) => {
+        // 메시지를 불러오면 해당 대화방의 읽지 않은 메시지를 읽음 처리
+        await markMessagesAsRead(ctx.user.id, input.otherUserId);
+        return getMessages(ctx.user.id, input.otherUserId);
+      }),
+
+    // 대화 목록 조회
+    listConversations: protectedProcedure.query(async ({ ctx }) => {
+      return getConversations(ctx.user.id);
+    }),
+
+    // 읽음 처리 (수동)
+    markAsRead: protectedProcedure
+      .input(z.object({ otherUserId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        await markMessagesAsRead(ctx.user.id, input.otherUserId);
         return { success: true };
       }),
   }),

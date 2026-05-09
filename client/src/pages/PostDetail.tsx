@@ -5,6 +5,7 @@ import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import MessageModal from "@/components/MessageModal";
 import {
   Dialog,
   DialogContent,
@@ -59,6 +60,8 @@ export default function PostDetail() {
   const [applyDialogOpen, setApplyDialogOpen] = useState(false); // 신청 모달 열림 여부
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false); // 삭제 확인 모달 열림 여부
   const [introduction, setIntroduction] = useState(""); // 신청 시 한 줄 소개 내용
+  const [messageModalOpen, setMessageModalOpen] = useState(false); // 메시지 모달 열림 여부
+  const [selectedReceiver, setSelectedReceiver] = useState<{ id: number; name: string } | null>(null); // 현재 메시지 수신자 정보
 
   // --- 데이터 조회 (tRPC) ---
 
@@ -241,7 +244,7 @@ export default function PostDetail() {
                     </span>
                   </h2>
                   <div className="grid gap-4">
-                    {applicationList.map(({ application, applicantName }) => (
+                    {applicationList.map(({ application, applicantName, applicantId }) => (
                       <div
                         key={application.id}
                         className="p-5 bg-card rounded-2xl border border-border flex items-start justify-between gap-4"
@@ -252,6 +255,20 @@ export default function PostDetail() {
                             <Badge variant={application.status === "수락" ? "default" : application.status === "거절" ? "destructive" : "outline"} className="text-[10px]">
                               {application.status}
                             </Badge>
+                            {/* 지원자에게 메시지 보내기 버튼 */}
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="w-8 h-8 text-muted-foreground hover:text-primary"
+                              onClick={() => {
+                                if (applicantId) {
+                                  setSelectedReceiver({ id: applicantId, name: applicantName ?? "익명" });
+                                  setMessageModalOpen(true);
+                                }
+                              }}
+                            >
+                              <MessageSquare className="w-4 h-4" />
+                            </Button>
                           </div>
                           <p className="text-sm text-muted-foreground">{application.introduction}</p>
                         </div>
@@ -343,6 +360,17 @@ export default function PostDetail() {
                           {isAuthenticated ? "신청하기" : "로그인하고 신청하기"}
                         </Button>
                       )}
+
+                      {/* 메시지 보내기 버튼 (로그인한 경우에만 표시) */}
+                      {isAuthenticated && (
+                        <Button
+                          variant="outline"
+                          className="w-full h-12 rounded-xl font-bold border-primary/20 text-primary hover:bg-primary/5"
+                          onClick={() => setMessageModalOpen(true)}
+                        >
+                          작성자에게 문의하기
+                        </Button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -427,6 +455,19 @@ export default function PostDetail() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {/* [메시지 모달] */}
+      {(messageModalOpen && (selectedReceiver || (data && !selectedReceiver))) && (
+        <MessageModal
+          open={messageModalOpen}
+          onOpenChange={(open) => {
+            setMessageModalOpen(open);
+            if (!open) setSelectedReceiver(null); // 모달 닫힐 때 선택된 수신자 초기화
+          }}
+          receiverId={selectedReceiver?.id ?? post.authorId}
+          receiverName={selectedReceiver?.name ?? authorName ?? "익명"}
+          postId={post.id}
+        />
+      )}
     </Layout>
   );
 }

@@ -13,6 +13,9 @@ import {
   profiles,
   users,
   emailVerifications,
+  messages,
+  Message,
+  InsertMessage,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -296,6 +299,7 @@ export async function getApplicationsByPost(postId: number) {
       application: applications,
       applicantName: users.name,
       applicantOpenId: users.openId,
+      applicantId: users.id,
     })
     .from(applications)
     .leftJoin(users, eq(applications.applicantId, users.id))
@@ -392,4 +396,111 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
   // 점수가 높은 순으로 정렬하여 반환
   scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, limit);
+}
+
+// ─── 메시지(Messages) 관련 함수 ────────────────────────────────────────────────
+
+// * 메시지를 전송하는 함수
+export async function sendMessage(data: InsertMessage) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  const result = await db.insert(messages).values(data).returning();
+  return result[0];
+}
+
+// * 두 사용자 간의 메시지 내역을 조회하는 함수
+export async function getMessages(userId: number, otherUserId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(messages)
+    .where(
+      or(
+        and(eq(messages.senderId, userId), eq(messages.receiverId, otherUserId)),
+        and(eq(messages.senderId, otherUserId), eq(messages.receiverId, userId))
+      )
+    )
+    .orderBy(messages.createdAt);
+}
+
+// * 나의 대화 목록을 조회하는 함수 (최근 메시지 포함)
+export async function getConversations(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+
+  // 1. 내가 참여한 모든 메시지의 상대방 ID 목록 가져오기
+  const userMessages = await db
+    .select({
+      senderId: messages.senderId,
+      receiverId: messages.receiverId,
+    })
+    .from(messages)
+    .where(or(eq(messages.senderId, userId), eq(messages.receiverId, userId)));
+
+  const otherUserIds = Array.from(
+    new Set(
+      userMessages.map((m) => (m.senderId === userId ? m.receiverId : m.senderId))
+    )
+  );
+
+  if (otherUserIds.length === 0) return [];
+
+  // 2. 상대방 정보 및 최근 메시지 가져오기
+  const conversations = await Promise.all(
+    otherUserIds.map(async (otherId) => {
+      const otherUser = await db.select().from(users).where(eq(users.id, otherId)).limit(1);
+      const lastMsg = await db
+        .select()
+        .from(messages)
+        .where(
+          or(
+            and(eq(messages.senderId, userId), eq(messages.receiverId, otherId)),
+            and(eq(messages.senderId, otherId), eq(messages.receiverId, userId))
+          )
+        )
+        .orderBy(desc(messages.createdAt))
+        .limit(1);
+      
+      const unreadCount = await db
+        .select({ count: sql`count(*)` })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.senderId, otherId),
+            eq(messages.receiverId, userId),
+            eq(messages.isRead, 0)
+          )
+        );
+
+      return {
+        otherUser: otherUser[0],
+        lastMessage: lastMsg[0],
+        unreadCount: Number((unreadCount[0] as any).count || 0),
+      };
+    })
+  );
+
+  // 최근 메시지 순으로 정렬
+  return conversations.sort(
+    (a, b) =>
+      (b.lastMessage?.createdAt.getTime() || 0) -
+      (a.lastMessage?.createdAt.getTime() || 0)
+  );
+}
+
+// * 메시지를 읽음 처리하는 함수
+export async function markMessagesAsRead(userId: number, otherUserId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(messages)
+    .set({ isRead: 1 })
+    .where(
+      and(
+        eq(messages.senderId, otherUserId),
+        eq(messages.receiverId, userId),
+        eq(messages.isRead, 0)
+      )
+    );
 }

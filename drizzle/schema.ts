@@ -92,3 +92,17 @@ export const applications = pgTable(
 
 export type Application = typeof applications.$inferSelect;
 export type InsertApplication = typeof applications.$inferInsert;
+
+// 메시지(쪽지) 테이블
+export const messages = pgTable("messages", {
+  id: serial("id").primaryKey(),
+  senderId: integer("senderId").notNull(),
+  receiverId: integer("receiverId").notNull(),
+  postId: integer("postId"), // 어떤 모집글 관련 메시지인지 (옵션)
+  content: text("content").notNull(),
+  isRead: integer("isRead").$type<0 | 1>().default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type Message = typeof messages.$inferSelect;
+export type InsertMessage = typeof messages.$inferInsert;

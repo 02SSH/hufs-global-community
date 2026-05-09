@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Link, useLocation } from "wouter";
-import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert } from "lucide-react";
+import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert, MessageSquare } from "lucide-react";
 
 // * [네비게이션 바 컴포넌트]
 // * 화면 상단에 항상 고정되어 서비스 로고, 새 글 쓰기, 사용자 메뉴 등을 제공합니다.
@@ -46,6 +46,14 @@ export default function Navbar() {
                   </Button>
                 </Link>
 
+                {/* [메시지 버튼] */}
+                <Link href="/messages">
+                  <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-primary relative">
+                    <MessageSquare className="w-5 h-5" />
+                    <span className="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full border-2 border-card" />
+                  </Button>
+                </Link>
+
                 {/* [사용자 프로필 드롭다운 메뉴] */}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -67,6 +75,14 @@ export default function Navbar() {
                       <Link href="/mypage" className="flex items-center gap-2 cursor-pointer">
                         <LayoutDashboard className="w-4 h-4" />
                         마이페이지
+                      </Link>
+                    </DropdownMenuItem>
+
+                    {/* 메시지 링크 */}
+                    <DropdownMenuItem asChild>
+                      <Link href="/messages" className="flex items-center gap-2 cursor-pointer">
+                        <MessageSquare className="w-4 h-4" />
+                        메시지함
                       </Link>
                     </DropdownMenuItem>
                     
