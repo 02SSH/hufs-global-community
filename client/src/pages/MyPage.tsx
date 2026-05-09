@@ -21,105 +21,97 @@ import {
 import { toast } from "sonner";
 import { SchoolVerificationModal } from "@/components/SchoolVerificationModal";
 
-// ?�청 ?�태???�른 ?�자???�정 (?�이�? ?�상 ??
 const STATUS_CONFIG = {
-  ?�기중: { label: "?�기중", icon: Clock, color: "text-amber-600 bg-amber-50 border-amber-200" },
-  ?�락: { label: "?�락??, icon: CheckCircle, color: "text-green-600 bg-green-50 border-green-200" },
-  거절: { label: "거절??, icon: XCircle, color: "text-red-500 bg-red-50 border-red-200" },
+  대기중: { label: "대기중", icon: Clock, color: "text-amber-600 bg-amber-50 border-amber-200" },
+  수락: { label: "수락됨", icon: CheckCircle, color: "text-green-600 bg-green-50 border-green-200" },
+  거절: { label: "거절됨", icon: XCircle, color: "text-red-500 bg-red-50 border-red-200" },
 };
 
-// 게시글 카테고리???�른 ?�상 ?�정
 const CATEGORY_STYLES: Record<string, string> = {
-  ?�아�? "bg-blue-100 text-blue-700",
-  ?�회: "bg-teal-100 text-teal-700",
-  ?�터?? "bg-pink-100 text-pink-700",
+  동아리: "bg-blue-100 text-blue-700",
+  학회: "bg-teal-100 text-teal-700",
+  스터디: "bg-pink-100 text-pink-700",
 };
 
-type Tab = "posts" | "applications"; // ??메뉴 ?�??(??모집 글 / ?�청 ?�황)
+type Tab = "posts" | "applications";
 
-// * [마이?�이지 컴포?�트]
-// * ?�용?��? ?�성??모집 글�??�청???�역??관리하�? ?�교 ?�증??진행?????�는 ?�?�보?�입?�다.
 export default function MyPage() {
-  const { user, isAuthenticated } = useAuth(); // ?�용???�증 ?�보 가?�오�?  const [activeTab, setActiveTab] = useState<Tab>("posts"); // ?�재 ?�성?�된 ???�태
-  const [isModalOpen, setIsModalOpen] = useState(false); // ?�교 ?�증 모달 ?�림 ?�태
+  const { user, isAuthenticated } = useAuth();
+  const [activeTab, setActiveTab] = useState<Tab>("posts");
 
-  // --- ?�이??조회 (TRPC Query) ---
-
-  // ?��? ?�성??모집 글 목록 조회
   const { data: myPosts, isLoading: postsLoading } = trpc.post.myPosts.useQuery(undefined, {
     enabled: isAuthenticated,
   });
 
-  // ?��? ?�청??모집 ?�역 조회
   const { data: myApplications, isLoading: appsLoading } = trpc.application.listByUser.useQuery(
     undefined,
-    { enabled: isAuthenticated, refetchInterval: 30000 } // 30초마???�동 갱신
+    { enabled: isAuthenticated, refetchInterval: 30000 }
   );
 
   const { data: smtpStatus } = trpc.auth.getSmtpStatus.useQuery();
 
-  // 로그?�하지 ?��? 경우 처리
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
   if (!isAuthenticated) {
     return (
       <Layout>
         <div className="container py-16 text-center">
-          <p className="text-muted-foreground mb-4">로그?�이 ?�요?�니??</p>
-          <Button onClick={() => (window.location.href = getLoginUrl())}>로그?�하�?/Button>
+          <p className="text-muted-foreground mb-4">로그인이 필요합니다.</p>
+          <Button onClick={() => (window.location.href = getLoginUrl())}>로그인하기</Button>
         </div>
       </Layout>
     );
   }
 
-  // ?�효???�청 ?�역 ?�터�?�??��?중인 ?�청 개수 계산
   const validApplications = myApplications?.filter((a) => a.post) ?? [];
-  const pendingCount = validApplications.filter((a) => a.application.status === "?�기중").length;
+  const pendingCount = validApplications.filter((a) => a.application.status === "대기중").length;
 
   return (
     <Layout>
       <div className="container py-8">
-        {/* ?�단 ?�더 ?�션: ?�목 �?주요 버튼 */}
+        {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center">
               <LayoutDashboard className="w-6 h-6 text-primary" />
             </div>
             <div>
-              <h1 className="text-3xl font-black text-foreground">마이?�이지</h1>
-              <p className="text-muted-foreground font-light text-sm">{user?.name}?�의 ?�동 ?�황</p>
+              <h1 className="text-3xl font-black text-foreground">마이페이지</h1>
+              <p className="text-muted-foreground font-light text-sm">{user?.name}님의 활동 현황</p>
             </div>
           </div>
           <div className="flex gap-2">
             <Link href="/profile">
               <Button variant="outline" size="sm" className="font-semibold">
-                ?�로???�정
+                프로필 설정
               </Button>
             </Link>
             <Link href="/post/new">
               <Button size="sm" className="gap-1.5 font-semibold">
                 <PenSquare className="w-4 h-4" />
-                모집 글 ?�성
+                모집 글 작성
               </Button>
             </Link>
           </div>
         </div>
 
-        {/* ?�계 ?�션: ?�약 ?�보 ?�시 */}
+        {/* Stats */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-8">
           <div className="bg-card rounded-2xl border border-border p-5">
-            <p className="text-sm text-muted-foreground font-light mb-1">?�성??모집 글</p>
+            <p className="text-sm text-muted-foreground font-light mb-1">작성한 모집 글</p>
             <p className="text-3xl font-black text-foreground">{myPosts?.length ?? 0}</p>
           </div>
           <div className="bg-card rounded-2xl border border-border p-5">
-            <p className="text-sm text-muted-foreground font-light mb-1">?�청??모집</p>
+            <p className="text-sm text-muted-foreground font-light mb-1">신청한 모집</p>
             <p className="text-3xl font-black text-foreground">{validApplications.length}</p>
           </div>
           <div className="bg-card rounded-2xl border border-border p-5 col-span-2 sm:col-span-1">
-            <p className="text-sm text-muted-foreground font-light mb-1">?��?중인 ?�청</p>
+            <p className="text-sm text-muted-foreground font-light mb-1">대기 중인 신청</p>
             <p className="text-3xl font-black text-primary">{pendingCount}</p>
           </div>
         </div>
 
-        {/* ?�교 ?�메???�증 ?�션 */}
+        {/* School Verification Section */}
         <div className="mb-8">
           <div className="bg-gradient-to-br from-primary/5 to-primary/10 rounded-3xl border border-primary/20 p-6 sm:p-8">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -129,40 +121,38 @@ export default function MyPage() {
                 </div>
                 <div>
                   <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
-                    ?�교 ?�메???�증
+                    학교 이메일 인증
                     {user?.isVerified === 1 && (
-                      <span className="text-xs bg-green-500 text-white px-2 py-0.5 rounded-full">?�증 ?�료</span>
+                      <span className="text-xs bg-green-500 text-white px-2 py-0.5 rounded-full">인증 완료</span>
                     )}
                   </h2>
                   <p className="text-sm text-muted-foreground mt-1">
                     {user?.isVerified === 1 
-                      ? `${user.verifiedEmail} 계정?�로 ?�증?�었?�니??`
-                      : "HUFS ?�메?�로 ?�증?�고 커�??�티 ?�뢰?��? ?�여보세??"}
+                      ? `${user.verifiedEmail} 계정으로 인증되었습니다.`
+                      : "HUFS 이메일로 인증하고 커뮤니티 신뢰도를 높여보세요."}
                   </p>
                 </div>
               </div>
 
-              {/* ?�증?��? ?��? ?��??�게�?버튼 ?�시 */}
               {user?.isVerified !== 1 && (
                 <Button 
                   onClick={() => setIsModalOpen(true)}
                   className="w-full md:w-auto h-12 px-8 rounded-2xl font-black shadow-xl shadow-primary/20 transition-all hover:scale-105 active:scale-95"
                 >
-                  ?�교 ?�증?�기
+                  학교 인증하기
                 </Button>
               )}
             </div>
           </div>
         </div>
 
-        {/* 링커리어 ?��????�교 ?�증 모달 */}
         <SchoolVerificationModal 
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
-          onSuccess={() => window.location.reload()} // ?�증 ?�공 ???�이지 ?�로고침
+          onSuccess={() => window.location.reload()}
         />
 
-        {/* ??메뉴: ??모집 글 / ?�청 ?�황 ?�환 */}
+        {/* Tabs */}
         <div className="flex gap-1 bg-muted rounded-xl p-1 mb-6 w-fit">
           <button
             onClick={() => setActiveTab("posts")}
@@ -173,7 +163,7 @@ export default function MyPage() {
             }`}
           >
             <PenSquare className="w-4 h-4" />
-            ??모집 글
+            내 모집 글
             {myPosts && myPosts.length > 0 && (
               <span className="bg-primary/10 text-primary text-xs px-1.5 py-0.5 rounded-full">
                 {myPosts.length}
@@ -189,7 +179,7 @@ export default function MyPage() {
             }`}
           >
             <ClipboardList className="w-4 h-4" />
-            ?�청 ?�황
+            신청 현황
             {pendingCount > 0 && (
               <span className="bg-primary text-primary-foreground text-xs px-1.5 py-0.5 rounded-full">
                 {pendingCount}
@@ -225,7 +215,7 @@ export default function MyPage() {
                               <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${CATEGORY_STYLES[post.category]}`}>
                                 {post.category}
                               </span>
-                              <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${displayStatus === "모집�? ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
+                              <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${displayStatus === "모집중" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
                                 {displayStatus}
                               </span>
                             </div>
@@ -235,7 +225,8 @@ export default function MyPage() {
                             <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
                               <span className="flex items-center gap-1">
                                 <Users className="w-3 h-3" />
-                                {post.capacity}�?                              </span>
+                                {post.capacity}명
+                              </span>
                               {deadlineDate && (
                                 <span className="flex items-center gap-1">
                                   <Calendar className="w-3 h-3" />
@@ -260,10 +251,10 @@ export default function MyPage() {
             ) : (
               <div className="text-center py-16 text-muted-foreground">
                 <PenSquare className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                <p className="font-semibold">?�직 ?�성??모집 글???�습?�다</p>
-                <p className="text-sm mt-1">�?번째 모집 글???�성?�보?�요!</p>
+                <p className="font-semibold">아직 작성한 모집 글이 없습니다</p>
+                <p className="text-sm mt-1">첫 번째 모집 글을 작성해보세요!</p>
                 <Link href="/post/new">
-                  <Button className="mt-4" size="sm">모집 글 ?�성?�기</Button>
+                  <Button className="mt-4" size="sm">모집 글 작성하기</Button>
                 </Link>
               </div>
             )}
@@ -302,11 +293,11 @@ export default function MyPage() {
                             </h3>
                             {application.introduction && (
                               <p className="text-xs text-muted-foreground mt-1 line-clamp-1">
-                                ???�개: {application.introduction}
+                                내 소개: {application.introduction}
                               </p>
                             )}
                             <p className="text-xs text-muted-foreground mt-1">
-                              {new Date(application.createdAt).toLocaleDateString("ko-KR")} ?�청
+                              {new Date(application.createdAt).toLocaleDateString("ko-KR")} 신청
                             </p>
                           </div>
                           <ArrowRight className="w-4 h-4 text-muted-foreground flex-shrink-0 group-hover:text-primary transition-colors mt-1" />
@@ -319,10 +310,10 @@ export default function MyPage() {
             ) : (
               <div className="text-center py-16 text-muted-foreground">
                 <ClipboardList className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                <p className="font-semibold">?�직 ?�청??모집???�습?�다</p>
-                <p className="text-sm mt-1">관???�는 ?�아�? ?�회, ?�터?�에 ?�청?�보?�요!</p>
+                <p className="font-semibold">아직 신청한 모집이 없습니다</p>
+                <p className="text-sm mt-1">관심 있는 동아리, 학회, 스터디에 신청해보세요!</p>
                 <Link href="/board">
-                  <Button className="mt-4" size="sm">게시??보러가�?/Button>
+                  <Button className="mt-4" size="sm">게시판 보러가기</Button>
                 </Link>
               </div>
             )}
@@ -332,4 +323,3 @@ export default function MyPage() {
     </Layout>
   );
 }
-
