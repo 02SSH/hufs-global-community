@@ -1,13 +1,13 @@
 # 🌍 HUFS Global Community
 
 > **한국외국어대학교(HUFS) 학생들을 위한 전용 커뮤니티 및 프로젝트/스터디 모집 플랫폼**  
-> 학교 이메일 인증을 통한 신뢰 기반의 네트워킹 공간을 제공합니다.
+> 학교 이메일 인증을 통한 신뢰 기반의 네트워킹 공간을 제공.
 
 ---
 
 ## 🚀 개요
 
-HUFS Global Community는 외대생들이 동아리, 학회, 스터디 등 다양한 활동을 더 쉽고 안전하게 찾고 모집할 수 있도록 돕는 플랫폼입니다. 단순한 게시판을 넘어, 인증된 사용자 간의 소통과 매칭을 지원합니다.
+HUFS Global Community는 외대생들이 동아리, 학회, 스터디 등 다양한 활동을 더 쉽고 안전하게 찾고 모집할 수 있도록 돕는 플랫폼. 단순한 게시판을 넘어, 인증된 사용자 간의 소통과 매칭을 지원.
 
 ## ✨ 주요 기능
 
@@ -60,7 +60,7 @@ hufs-global-community/
 ## ⚙️ 시작하기 (Local Development)
 
 ### 1. 환경 변수 설정
-`.env.example` 파일을 복사하여 `.env` 파일을 생성하고 필요한 값을 입력합니다.
+`.env.example` 파일을 복사하여 `.env` 파일을 생성하고 필요한 값을 입력.
 ```bash
 cp .env.example .env
 ```
@@ -84,24 +84,24 @@ pnpm run dev
 
 ## 👨‍💻 팀원 개발 가이드 (Quick Start)
 
-팀원들이 새로운 기능을 추가할 때 따라야 할 기본적인 흐름입니다.
+팀원분들이 새로운 기능을 추가할 때 따라야 할 기본적인 흐름입니다.
 
 ### 1. 데이터베이스 스키마 수정
 새로운 테이블이 필요하거나 기존 필드를 수정해야 할 경우:
-1. `drizzle/schema.ts` 파일을 열어 스키마를 수정합니다.
-2. 터미널에서 `pnpm run db:push`를 실행하여 실제 DB에 반영합니다.
+1. `drizzle/schema.ts` 파일을 열어 스키마를 수정.
+2. 터미널에서 `pnpm run db:push`를 실행하여 실제 DB에 반영.
 
 ### 2. 백엔드 API (tRPC) 생성
 프론트엔드에서 사용할 함수를 만들 경우:
-1. `server/routers/` 폴더 내의 적절한 파일(예: `post.ts`, `user.ts`)을 수정하거나 새로 만듭니다.
-2. `server/_core/routers.ts`의 `appRouter`에 새로운 라우터를 등록합니다.
+1. `server/routers/` 폴더 내의 적절한 파일(예: `post.ts`, `user.ts`)을 수정하거나 새로 만들기.
+2. `server/_core/routers.ts`의 `appRouter`에 새로운 라우터를 등록.
 3. 비즈니스 로직(DB 쿼리 등)을 작성합니다.
 
 ### 3. 프론트엔드 페이지 및 API 연결
 새로운 화면을 만들고 데이터를 가져올 경우:
-1. `client/src/pages/`에 새로운 `.tsx` 파일을 생성합니다.
-2. `client/src/main.tsx` 또는 라우팅 설정 파일에서 경로를 추가합니다.
-3. API 호출은 다음과 같이 사용합니다:
+1. `client/src/pages/`에 새로운 `.tsx` 파일을 생성.
+2. `client/src/main.tsx` 또는 라우팅 설정 파일에서 경로를 추가.
+3. API 호출은 다음과 같이 사용:
    ```typescript
    // 데이터 조회 예시
    const { data, isLoading } = trpc.post.getById.useQuery({ id: 1 });
@@ -112,11 +112,11 @@ pnpm run dev
    ```
 
 ### 4. 코드 스타일 및 제출
-1. 작업 완료 후 `pnpm run format`을 실행하여 코드 스타일을 정리합니다.
-2. `git add .`, `git commit -m "feat: [기능이름] 구현"`, `git push` 순서로 진행합니다.
+1. 작업 완료 후 `pnpm run format`을 실행하여 코드 스타일을 정리.
+2. `git add .`, `git commit -m "feat: [기능이름] 구현"`, `git push` 순서로 진행.
 
 ---
 
 ## 📄 라이선스
 
-이 프로젝트는 MIT 라이선스를 따릅니다.
+이 프로젝트는 MIT 라이선스.
