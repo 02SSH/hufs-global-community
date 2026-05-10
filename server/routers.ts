@@ -22,11 +22,18 @@ import {
   getMessages,
   getConversations,
   markMessagesAsRead,
+  getCommentsByPost,
+  createComment,
+  deleteComment,
+  toggleLike,
+  toggleBookmark,
+  getBookmarkedPosts,
 } from "./db";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { ENV } from "./_core/env";
+import { storagePut } from "./storage";
 
 // ─── Zod 스키마 (데이터 검증 도구) ───────────────────────────────────────────────────
 
@@ -74,6 +81,40 @@ export const appRouter = router({
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
     }),
+  }),
+
+  // [댓글 관련 API]
+  comment: router({
+    // 특정 게시글의 댓글 목록 조회
+    list: publicProcedure
+      .input(z.object({ postId: z.number() }))
+      .query(async ({ input }) => {
+        return getCommentsByPost(input.postId);
+      }),
+
+    // 댓글 작성
+    create: protectedProcedure
+      .input(z.object({ 
+        postId: z.number(), 
+        content: z.string().min(1).max(500),
+        parentId: z.number().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        return createComment({
+          postId: input.postId,
+          authorId: ctx.user.id,
+          content: input.content,
+          parentId: input.parentId ?? null,
+        });
+      }),
+
+    // 댓글 삭제
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        await deleteComment(input.id, ctx.user.id);
+        return { success: true };
+      }),
   }),
 
   // [프로필 관련 API]
@@ -126,8 +167,8 @@ export const appRouter = router({
     // 특정 게시글 상세 조회
     get: publicProcedure
       .input(z.object({ id: z.number() }))
-      .query(async ({ input }) => {
-        const result = await getPostById(input.id);
+      .query(async ({ ctx, input }) => {
+        const result = await getPostById(input.id, ctx.user?.id);
         if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "게시글을 찾을 수 없습니다." });
         // 조회수 증가
         await incrementViewCount(input.id);
@@ -190,6 +231,25 @@ export const appRouter = router({
       .query(async ({ ctx, input }) => {
         return getRecommendedPosts(ctx.user.id, input.limit ?? 6);
       }),
+
+    // 좋아요 토글
+    toggleLike: protectedProcedure
+      .input(z.object({ postId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        return toggleLike(ctx.user.id, input.postId);
+      }),
+
+    // 북마크 토글
+    toggleBookmark: protectedProcedure
+      .input(z.object({ postId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        return toggleBookmark(ctx.user.id, input.postId);
+      }),
+
+    // 내가 북마크한 글 목록 조회
+    myBookmarks: protectedProcedure.query(async ({ ctx }) => {
+      return getBookmarkedPosts(ctx.user.id);
+    }),
   }),
 
   // [신청 관련 API]
@@ -347,6 +407,28 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         await markMessagesAsRead(ctx.user.id, input.otherUserId);
         return { success: true };
+      }),
+  }),
+
+  // [파일 업로드 관련 API]
+  upload: router({
+    // 이미지 업로드 (Base64 또는 Buffer 형태 수신)
+    image: protectedProcedure
+      .input(z.object({ 
+        data: z.string(), // Base64 데이터
+        name: z.string(),
+        type: z.string(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // Base64 데이터를 Buffer로 변환
+        const base64Data = input.data.replace(/^data:image\/\w+;base64,/, "");
+        const buffer = Buffer.from(base64Data, "base64");
+        
+        // 스토리지에 저장 (경로 형식: uploads/userId/timestamp_filename)
+        const path = `uploads/${ctx.user.id}/${Date.now()}_${input.name}`;
+        const result = await storagePut(path, buffer, input.type);
+        
+        return { url: result.url };
       }),
   }),
 });

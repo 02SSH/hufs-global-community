@@ -15,6 +15,7 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: varchar("role", { length: 20 }).$type<"user" | "admin">().default("user").notNull(),
+  avatarUrl: text("avatarUrl"), // 사용자 프로필 이미지 URL
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().$onUpdateFn(() => new Date()).notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -48,6 +49,7 @@ export const posts = pgTable("posts", {
   capacity: integer("capacity").notNull().default(10),
   deadline: timestamp("deadline"),
   keywords: text("keywords"),
+  imageUrl: text("imageUrl"), // 게시글 대표 이미지 URL
   meetingType: varchar("meetingType", { length: 50 }).$type<"온라인" | "오프라인" | "온오프라인" | "미정">().default("미정").notNull(),
   status: varchar("status", { length: 20 }).$type<"모집중" | "마감">().default("모집중").notNull(),
   viewCount: integer("viewCount").default(0).notNull(),
@@ -57,6 +59,36 @@ export const posts = pgTable("posts", {
 
 export type Post = typeof posts.$inferSelect;
 export type InsertPost = typeof posts.$inferInsert;
+
+// [NEW] 댓글 테이블
+export const comments = pgTable("comments", {
+  id: serial("id").primaryKey(),
+  postId: integer("postId").notNull(),
+  authorId: integer("authorId").notNull(),
+  parentId: integer("parentId"), // 답글(대댓글) 처리를 위한 부모 댓글 ID
+  content: text("content").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().$onUpdateFn(() => new Date()).notNull(),
+});
+
+export type Comment = typeof comments.$inferSelect;
+export type InsertComment = typeof comments.$inferInsert;
+
+// [NEW] 좋아요 테이블 (사용자와 게시물 연결)
+export const likes = pgTable("likes", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  postId: integer("postId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+// [NEW] 북마크 테이블 (사용자가 저장한 게시물)
+export const bookmarks = pgTable("bookmarks", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  postId: integer("postId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
 
 // 신청 테이블
 export const applications = pgTable(

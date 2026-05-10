@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Heart, MessageSquare, Eye } from "lucide-react";
 
 interface PostCardProps {
   id: number;
@@ -12,14 +13,11 @@ interface PostCardProps {
   keywords?: string | null;
   status: "모집중" | "마감";
   createdAt?: Date | string;
-  score?: number; // 추천 점수
+  score?: number;
+  likeCount?: number;
+  commentCount?: number;
+  imageUrl?: string | null;
 }
-
-const CATEGORY_STYLES: Record<string, string> = {
-  동아리: "bg-blue-100 text-blue-700 border-blue-200",
-  학회: "bg-teal-100 text-teal-700 border-teal-200",
-  스터디: "bg-pink-100 text-pink-700 border-pink-200",
-};
 
 const STATUS_STYLES: Record<string, string> = {
   모집중: "bg-green-100 text-green-700",
@@ -35,13 +33,13 @@ export default function PostCard({
   deadline,
   keywords,
   status,
-  createdAt,
   score,
+  likeCount = 0,
+  commentCount = 0,
+  imageUrl,
 }: PostCardProps) {
   let parsedKeywords: string[] = [];
-  try {
-    parsedKeywords = JSON.parse(keywords ?? "[]");
-  } catch { /* ignore */ }
+  try { parsedKeywords = JSON.parse(keywords ?? "[]"); } catch { /* ignore */ }
 
   const deadlineDate = deadline ? new Date(deadline) : null;
   const isExpired = deadlineDate ? deadlineDate < new Date() : false;
@@ -51,63 +49,59 @@ export default function PostCard({
     <Link href={`/post/${id}`} className="block no-underline group">
       <div className="bg-card rounded-3xl border border-border/80 p-6 h-full flex flex-col gap-4 hover:shadow-xl hover:border-primary/20 hover:-translate-y-1 transition-all duration-300">
         
-        {/* Top row: Category & Status */}
+        {/* Top row */}
         <div className="flex items-center justify-between">
-          <span className="text-sm font-bold text-muted-foreground">
+          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
             {category}
           </span>
-          <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${STATUS_STYLES[displayStatus]}`}>
+          <span className={`text-[10px] font-black px-2.5 py-1 rounded-full ${STATUS_STYLES[displayStatus]}`}>
             {displayStatus}
           </span>
         </div>
 
-        {/* Title */}
-        <h3 className="font-extrabold text-foreground text-lg leading-snug line-clamp-2 group-hover:text-primary transition-colors">
-          {title}
-        </h3>
+        <div className="flex gap-4">
+          <div className="flex-1 min-w-0">
+            <h3 className="font-extrabold text-foreground text-lg leading-snug line-clamp-2 group-hover:text-primary transition-colors">
+              {title}
+            </h3>
 
-        {/* Keywords */}
-        <div className="flex flex-wrap gap-1.5 mt-1">
-          {parsedKeywords.slice(0, 4).map((kw) => (
-            <span
-              key={kw}
-              className="text-[11px] font-semibold bg-secondary text-secondary-foreground px-2 py-1 rounded-lg"
-            >
-              {kw}
-            </span>
-          ))}
-          {parsedKeywords.length > 4 && (
-            <span className="text-[11px] font-semibold bg-muted text-muted-foreground px-2 py-1 rounded-lg">
-              +{parsedKeywords.length - 4}
-            </span>
+            <div className="flex flex-wrap gap-1.5 mt-3">
+              {parsedKeywords.slice(0, 3).map((kw) => (
+                <span key={kw} className="text-[10px] font-bold bg-secondary/50 text-secondary-foreground px-2 py-1 rounded-lg border border-border/50">
+                  #{kw}
+                </span>
+              ))}
+            </div>
+          </div>
+          {imageUrl && (
+            <div className="w-20 h-20 rounded-2xl overflow-hidden flex-shrink-0 border border-border shadow-sm">
+              <img src={imageUrl} className="w-full h-full object-cover transition-transform group-hover:scale-110" />
+            </div>
           )}
         </div>
 
-        {/* Spacer to push bottom section down */}
         <div className="flex-1" />
 
-        {/* Bottom row: Divider and Author Info */}
+        {/* Bottom row */}
         <div className="pt-4 border-t border-border flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Avatar className="w-6 h-6 border border-border">
-              <AvatarFallback className="text-[10px] bg-primary/10 text-primary font-bold">
-                {authorName ? authorName.charAt(0) : "U"}
-              </AvatarFallback>
-            </Avatar>
-            <span className="text-sm font-semibold text-foreground">
+            <div className="w-6 h-6 rounded-lg bg-primary/10 flex items-center justify-center font-bold text-primary text-[10px] border border-primary/10">
+              {authorName?.[0] ?? "U"}
+            </div>
+            <span className="text-xs font-bold text-foreground opacity-80">
               {authorName ?? "익명"}
             </span>
           </div>
 
-          <div className="text-xs font-medium text-muted-foreground flex items-center gap-2">
-            {score !== undefined && score > 0 && (
-              <span className="text-primary bg-primary/10 px-1.5 py-0.5 rounded-md">★ {score}</span>
-            )}
-            {deadlineDate ? (
-              <span>{deadlineDate.toLocaleDateString("ko-KR", { month: "short", day: "numeric" })} 마감</span>
-            ) : (
-              <span>상시모집</span>
-            )}
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1 text-[11px] font-bold text-pink-500">
+              <Heart className={`w-3.5 h-3.5 ${likeCount > 0 ? "fill-current" : ""}`} />
+              {likeCount}
+            </div>
+            <div className="flex items-center gap-1 text-[11px] font-bold text-muted-foreground">
+              <MessageSquare className="w-3.5 h-3.5" />
+              {commentCount}
+            </div>
           </div>
         </div>
       </div>

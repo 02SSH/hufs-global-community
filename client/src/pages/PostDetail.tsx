@@ -38,70 +38,57 @@ import {
   CheckCircle,
   ClipboardList,
   MessageSquare,
+  Heart,
+  Bookmark,
+  Reply,
+  MoreVertical,
 } from "lucide-react";
 import { Link } from "wouter";
 
-// * 카테고리별 배지 스타일 정의
-const CATEGORY_STYLES: Record<string, string> = {
-  동아리: "bg-blue-100 text-blue-700 border-blue-200",
-  학회: "bg-teal-100 text-teal-700 border-teal-200",
-  스터디: "bg-pink-100 text-pink-700 border-pink-200",
-};
-
-// * [게시글 상세 페이지 컴포넌트]
-// * 특정 모집 글의 상세 내용을 보여주고, 신청/수정/삭제 기능을 제공합니다.
 export default function PostDetail() {
-  const { id } = useParams<{ id: string }>(); // URL 파라미터에서 게시글 ID 추출
+  const { id } = useParams<{ id: string }>();
   const postId = parseInt(id ?? "0");
   const [, navigate] = useLocation();
   const { user, isAuthenticated } = useAuth();
   const utils = trpc.useUtils();
 
-  // --- 상태 관리 ---
-  const [applyDialogOpen, setApplyDialogOpen] = useState(false); // 신청 모달 열림 여부
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false); // 삭제 확인 모달 열림 여부
-  const [introduction, setIntroduction] = useState(""); // 신청 시 한 줄 소개 내용
-  const [messageModalOpen, setMessageModalOpen] = useState(false); // 메시지 모달 열림 여부
-  const [selectedReceiver, setSelectedReceiver] = useState<{ id: number; name: string } | null>(null); // 현재 메시지 수신자 정보
+  const [applyDialogOpen, setApplyDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [introduction, setIntroduction] = useState("");
+  const [messageModalOpen, setMessageModalOpen] = useState(false);
+  const [selectedReceiver, setSelectedReceiver] = useState<{ id: number; name: string } | null>(null);
+  const [commentContent, setCommentContent] = useState("");
+  const [replyTo, setReplyTo] = useState<{ id: number; name: string } | null>(null);
 
-  // --- 데이터 조회 (tRPC) ---
-
-  // 1. 게시글 상세 정보 조회
+  // Queries
   const { data, isLoading, error } = trpc.post.get.useQuery({ id: postId }, { enabled: !!postId });
   
-  // 2. 나의 신청 내역 확인 (이미 신청했는지 확인용)
   const { data: myApplication } = trpc.application.checkMyApplication.useQuery(
     { postId },
     { enabled: isAuthenticated && !!postId, refetchInterval: 30000 }
   );
 
-  // 3. 신청자 목록 조회 (작성자 또는 관리자만 가능)
   const { data: applicationList } = trpc.application.listByPost.useQuery(
     { postId },
     { enabled: isAuthenticated && (data?.post.authorId === user?.id || user?.role === "admin") }
   );
 
-  // --- 뮤테이션 (데이터 변경) ---
+  const { data: commentList, isLoading: commentsLoading } = trpc.comment.list.useQuery({ postId });
 
-  // 1. 모집 신청 제출
+  // Mutations
   const applyMutation = trpc.application.submit.useMutation({
     onSuccess: () => {
       toast.success("신청이 완료되었습니다!");
       setApplyDialogOpen(false);
       setIntroduction("");
-      utils.application.checkMyApplication.invalidate({ postId }); // 신청 정보 갱신
+      utils.application.checkMyApplication.invalidate({ postId });
     },
     onError: (err) => {
-      if (err.data?.code === "CONFLICT") {
-        toast.error("이미 신청한 모집 글입니다.");
-      } else {
-        toast.error(err.message || "신청에 실패했습니다.");
-      }
+      toast.error(err.message || "신청에 실패했습니다.");
       setApplyDialogOpen(false);
     },
   });
 
-  // 2. 게시글 삭제
   const deleteMutation = trpc.post.delete.useMutation({
     onSuccess: () => {
       toast.success("게시글이 삭제되었습니다.");
@@ -110,16 +97,37 @@ export default function PostDetail() {
     onError: () => toast.error("삭제에 실패했습니다."),
   });
 
-  // 3. 신청 상태 변경 (수락/거절)
   const updateStatusMutation = trpc.application.updateStatus.useMutation({
     onSuccess: (updated) => {
       toast.success(`신청을 ${updated?.status}했습니다.`);
-      utils.application.listByPost.invalidate({ postId }); // 목록 갱신
+      utils.application.listByPost.invalidate({ postId });
     },
     onError: () => toast.error("처리에 실패했습니다."),
   });
 
-  // 로딩 상태 처리
+  const toggleLikeMutation = trpc.post.toggleLike.useMutation({
+    onSuccess: () => utils.post.get.invalidate({ id: postId }),
+    onError: (err) => toast.error(err.message),
+  });
+
+  const toggleBookmarkMutation = trpc.post.toggleBookmark.useMutation({
+    onSuccess: () => utils.post.get.invalidate({ id: postId }),
+    onError: (err) => toast.error(err.message),
+  });
+
+  const createCommentMutation = trpc.comment.create.useMutation({
+    onSuccess: () => {
+      utils.comment.list.invalidate({ postId });
+      setCommentContent("");
+      setReplyTo(null);
+      toast.success("댓글이 등록되었습니다.");
+    },
+  });
+
+  const deleteCommentMutation = trpc.comment.delete.useMutation({
+    onSuccess: () => utils.comment.list.invalidate({ postId }),
+  });
+
   if (isLoading) {
     return (
       <Layout>
@@ -127,40 +135,34 @@ export default function PostDetail() {
           <div className="max-w-3xl mx-auto space-y-4 animate-pulse">
             <div className="h-8 bg-muted rounded w-1/4" />
             <div className="h-10 bg-muted rounded w-3/4" />
-            <div className="h-48 bg-muted rounded" />
+            <div className="h-64 bg-muted rounded" />
           </div>
         </div>
       </Layout>
     );
   }
 
-  // 에러 또는 데이터 없음 처리
   if (error || !data) {
     return (
       <Layout>
         <div className="container py-12 text-center">
           <p className="text-muted-foreground">게시글을 찾을 수 없습니다.</p>
-          <Link href="/board">
-            <Button className="mt-4">게시판으로 돌아가기</Button>
-          </Link>
+          <Link href="/board"><Button className="mt-4">게시판으로 돌아가기</Button></Link>
         </div>
       </Layout>
     );
   }
 
-  const { post, authorName, authorKeywords } = data;
+  const { post, authorName, authorKeywords, authorAvatarUrl, likeCount, bookmarkCount, isLiked, isBookmarked } = data;
   const isAuthor = user?.id === post.authorId;
   const isAdmin = user?.role === "admin";
-  const canManage = isAuthor || isAdmin; // 수정/삭제 권한 확인
+  const canManage = isAuthor || isAdmin;
   const deadlineDate = post.deadline ? new Date(post.deadline) : null;
   const isExpired = deadlineDate ? deadlineDate < new Date() : false;
   const displayStatus = isExpired ? "마감" : post.status;
 
-  // 키워드 데이터 파싱 (JSON 문자열 -> 배열)
   let parsedKeywords: string[] = [];
   try { parsedKeywords = JSON.parse(post.keywords ?? "[]"); } catch { /* ignore */ }
-
-  const pendingCount = applicationList?.filter((a) => a.application.status === "대기중").length ?? 0;
 
   let parsedAuthorKeywords: string[] = [];
   try { parsedAuthorKeywords = JSON.parse((authorKeywords as string) ?? "[]"); } catch { /* ignore */ }
@@ -169,7 +171,7 @@ export default function PostDetail() {
     <Layout>
       <div className="container py-12">
         <div className="max-w-6xl mx-auto">
-          {/* 뒤로가기 버튼 */}
+          {/* 1. 상단 내비게이션 */}
           <Link href="/board">
             <Button variant="ghost" size="sm" className="gap-2 mb-8 text-muted-foreground hover:text-foreground p-0">
               <ArrowLeft className="w-5 h-5" />
@@ -178,9 +180,9 @@ export default function PostDetail() {
           </Link>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-            {/* 왼쪽 컬럼: 본문 내용 */}
+            {/* 2. 좌측 메인 섹션 */}
             <div className="lg:col-span-2 space-y-10">
-              {/* 제목 및 메타 정보 섹션 */}
+              {/* 제목 및 헤더 */}
               <div>
                 <h1 className="text-3xl md:text-4xl font-black text-foreground mb-6 leading-tight">
                   {post.title}
@@ -188,8 +190,8 @@ export default function PostDetail() {
                 
                 <div className="flex items-center justify-between py-4 border-b border-border">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center font-bold text-primary">
-                      {authorName?.[0] ?? "U"}
+                    <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center font-bold text-primary overflow-hidden border border-primary/20">
+                      {authorAvatarUrl ? <img src={authorAvatarUrl} className="w-full h-full object-cover" /> : (authorName?.[0] ?? "U")}
                     </div>
                     <div>
                       <p className="font-bold text-foreground leading-none mb-1">{authorName ?? "익명"}</p>
@@ -198,6 +200,20 @@ export default function PostDetail() {
                   </div>
                   
                   <div className="flex items-center gap-4 text-muted-foreground">
+                    <button 
+                      onClick={() => isAuthenticated ? toggleLikeMutation.mutate({ postId }) : (window.location.href = getLoginUrl())}
+                      className={`flex items-center gap-1.5 text-sm transition-all hover:scale-110 active:scale-95 ${isLiked ? "text-pink-500" : "hover:text-pink-500"}`}
+                    >
+                      <Heart className={`w-5 h-5 ${isLiked ? "fill-current" : ""}`} />
+                      <span className="font-bold">{likeCount}</span>
+                    </button>
+                    <button 
+                      onClick={() => isAuthenticated ? toggleBookmarkMutation.mutate({ postId }) : (window.location.href = getLoginUrl())}
+                      className={`flex items-center gap-1.5 text-sm transition-all hover:scale-110 active:scale-95 ${isBookmarked ? "text-amber-500" : "hover:text-amber-500"}`}
+                    >
+                      <Bookmark className={`w-5 h-5 ${isBookmarked ? "fill-current" : ""}`} />
+                      <span className="font-bold">{bookmarkCount}</span>
+                    </button>
                     <span className="flex items-center gap-1 text-sm">
                       <Eye className="w-4 h-4" />
                       {post.viewCount}
@@ -206,7 +222,14 @@ export default function PostDetail() {
                 </div>
               </div>
 
-              {/* 본문 섹션 */}
+              {/* 게시글 대표 이미지 */}
+              {post.imageUrl && (
+                <div className="rounded-3xl overflow-hidden border border-border shadow-sm bg-muted/20">
+                  <img src={post.imageUrl} alt="대표 이미지" className="w-full h-auto max-h-[600px] object-contain mx-auto" />
+                </div>
+              )}
+
+              {/* 본문 내용 */}
               <div>
                 <h2 className="text-xl font-bold text-foreground mb-6">프로젝트/스터디 소개</h2>
                 <div className="prose prose-slate max-w-none text-foreground whitespace-pre-wrap leading-relaxed text-lg">
@@ -214,85 +237,58 @@ export default function PostDetail() {
                 </div>
               </div>
 
-              {/* 관리자/작성자 전용 액션 (수정/삭제) */}
+              {/* 수정/삭제 버튼 */}
               {canManage && (
-                <div className="flex gap-3 pt-6">
+                <div className="flex gap-3 pt-6 border-t border-border/50">
                   <Link href={`/post/${post.id}/edit`} className="flex-1">
-                    <Button variant="outline" className="w-full gap-2 font-semibold">
-                      <Pencil className="w-4 h-4" />
-                      수정하기
+                    <Button variant="outline" className="w-full gap-2 font-semibold h-12 rounded-xl border-primary/20 hover:bg-primary/5">
+                      <Pencil className="w-4 h-4" /> 수정하기
                     </Button>
                   </Link>
                   <Button
                     variant="outline"
-                    className="flex-1 gap-2 text-destructive border-destructive/20 hover:bg-destructive/5 font-semibold"
+                    className="flex-1 gap-2 text-destructive border-destructive/20 hover:bg-destructive/5 font-semibold h-12 rounded-xl"
                     onClick={() => setDeleteDialogOpen(true)}
                   >
-                    <Trash2 className="w-4 h-4" />
-                    삭제하기
+                    <Trash2 className="w-4 h-4" /> 삭제하기
                   </Button>
                 </div>
               )}
 
-              {/* 신청자 목록 섹션 (작성자/관리자에게만 표시) */}
+              {/* 신청자 목록 (작성자 전용) */}
               {canManage && applicationList && applicationList.length > 0 && (
                 <div className="mt-12 pt-12 border-t border-border">
-                  <h2 className="font-black text-xl mb-6 flex items-center gap-2">
-                    <ClipboardList className="w-6 h-6 text-primary" />
+                  <h2 className="font-black text-xl mb-6 flex items-center gap-2 text-primary">
+                    <ClipboardList className="w-6 h-6" />
                     신청자 목록
-                    <span className="text-sm bg-primary/10 text-primary px-2.5 py-0.5 rounded-full">
+                    <span className="text-sm bg-primary/10 text-primary px-3 py-0.5 rounded-full font-bold">
                       {applicationList.length}
                     </span>
                   </h2>
                   <div className="grid gap-4">
                     {applicationList.map(({ application, applicantName, applicantId }) => (
-                      <div
-                        key={application.id}
-                        className="p-5 bg-card rounded-2xl border border-border flex items-start justify-between gap-4"
-                      >
+                      <div key={application.id} className="p-5 bg-card rounded-2xl border border-border flex items-start justify-between gap-4 hover:border-primary/30 transition-colors">
                         <div className="flex-1">
                           <div className="flex items-center gap-3 mb-2">
-                            <span className="font-bold">{applicantName ?? "익명"}</span>
-                            <Badge variant={application.status === "수락" ? "default" : application.status === "거절" ? "destructive" : "outline"} className="text-[10px]">
+                            <span className="font-bold text-foreground">{applicantName ?? "익명"}</span>
+                            <Badge variant={application.status === "수락" ? "default" : application.status === "거절" ? "destructive" : "outline"} className="text-[10px] font-bold">
                               {application.status}
                             </Badge>
-                            {/* 지원자에게 메시지 보내기 버튼 */}
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="w-8 h-8 text-muted-foreground hover:text-primary"
-                              onClick={() => {
-                                if (applicantId) {
-                                  setSelectedReceiver({ id: applicantId, name: applicantName ?? "익명" });
-                                  setMessageModalOpen(true);
-                                }
-                              }}
-                            >
+                            <Button variant="ghost" size="icon" className="w-8 h-8 text-muted-foreground hover:text-primary transition-colors" onClick={() => {
+                              if (applicantId) {
+                                setSelectedReceiver({ id: applicantId, name: applicantName ?? "익명" });
+                                setMessageModalOpen(true);
+                              }
+                            }}>
                               <MessageSquare className="w-4 h-4" />
                             </Button>
                           </div>
-                          <p className="text-sm text-muted-foreground">{application.introduction}</p>
+                          <p className="text-sm text-muted-foreground leading-relaxed">{application.introduction}</p>
                         </div>
-                        {/* 신청이 '대기중'인 경우에만 수락/거절 버튼 표시 */}
                         {application.status === "대기중" && (
                           <div className="flex gap-2">
-                            <Button
-                              size="sm"
-                              className="bg-green-600 hover:bg-green-700 text-xs h-8"
-                              onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "수락" })}
-                              disabled={updateStatusMutation.isPending}
-                            >
-                              수락
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="text-red-500 hover:text-red-600 hover:bg-red-50 text-xs h-8"
-                              onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "거절" })}
-                              disabled={updateStatusMutation.isPending}
-                            >
-                              거절
-                            </Button>
+                            <Button size="sm" className="bg-green-600 hover:bg-green-700 text-xs h-8 font-bold px-4 rounded-lg" onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "수락" })}>수락</Button>
+                            <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-600 hover:bg-red-50 text-xs h-8 font-bold px-4 rounded-lg" onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "거절" })}>거절</Button>
                           </div>
                         )}
                       </div>
@@ -300,98 +296,186 @@ export default function PostDetail() {
                   </div>
                 </div>
               )}
+
+              {/* 댓글 섹션 */}
+              <div className="mt-16 pt-12 border-t border-border">
+                <h2 className="text-xl font-black mb-8 flex items-center gap-2">
+                  <MessageSquare className="w-6 h-6 text-primary" />
+                  댓글
+                  <span className="text-sm bg-muted text-muted-foreground px-2.5 py-0.5 rounded-full font-bold">
+                    {commentList?.length ?? 0}
+                  </span>
+                </h2>
+
+                {/* 댓글 작성 */}
+                {isAuthenticated ? (
+                  <div className="mb-10 space-y-3">
+                    {replyTo && (
+                      <div className="flex items-center justify-between bg-primary/5 px-4 py-2 rounded-xl border border-primary/20">
+                        <span className="text-xs text-primary font-bold flex items-center gap-1.5">
+                          <Reply className="w-3.5 h-3.5" /> {replyTo.name}님에게 답글 작성 중
+                        </span>
+                        <button onClick={() => setReplyTo(null)} className="text-xs text-muted-foreground hover:text-foreground font-medium underline underline-offset-2">취소</button>
+                      </div>
+                    )}
+                    <div className="relative group">
+                      <Textarea
+                        placeholder={replyTo ? "답글을 입력하세요..." : "궁금한 점을 댓글로 남겨보세요!"}
+                        value={commentContent}
+                        onChange={(e) => setCommentContent(e.target.value)}
+                        className="min-h-[120px] rounded-2xl resize-none p-4 pr-16 border-border focus-visible:ring-primary/20 focus-visible:border-primary/50 transition-all"
+                      />
+                      <Button 
+                        size="sm" 
+                        className="absolute bottom-3 right-3 rounded-xl font-bold shadow-md" 
+                        disabled={!commentContent.trim() || createCommentMutation.isPending} 
+                        onClick={() => createCommentMutation.mutate({ postId, content: commentContent, parentId: replyTo?.id })}
+                      >
+                        {createCommentMutation.isPending ? "등록 중..." : "등록"}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="bg-muted/30 rounded-3xl p-10 text-center mb-10 border border-dashed border-border flex flex-col items-center">
+                    <p className="text-sm text-muted-foreground mb-4 font-medium">로그인 후 댓글을 남길 수 있습니다.</p>
+                    <Button variant="outline" size="sm" className="font-bold rounded-xl px-6" onClick={() => (window.location.href = getLoginUrl())}>로그인하기</Button>
+                  </div>
+                )}
+
+                {/* 댓글 리스트 */}
+                <div className="space-y-8">
+                  {commentsLoading ? (
+                    <div className="animate-pulse space-y-4">
+                      {[1,2,3].map(i => <div key={i} className="h-24 bg-muted/50 rounded-2xl" />)}
+                    </div>
+                  ) : commentList && commentList.length > 0 ? (
+                    commentList.filter(c => !c.comment.parentId).map(({ comment, authorName: cName, authorAvatarUrl: cAvatar }) => (
+                      <div key={comment.id} className="group">
+                        <div className="flex gap-4">
+                          <div className="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0 font-bold text-primary overflow-hidden border border-primary/5">
+                            {cAvatar ? <img src={cAvatar} className="w-full h-full object-cover" /> : (cName?.[0] ?? "U")}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between mb-1">
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-[15px] text-foreground">{cName ?? "익명"}</span>
+                                <span className="text-[10px] text-muted-foreground font-medium opacity-70">{new Date(comment.createdAt).toLocaleString("ko-KR")}</span>
+                              </div>
+                              <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all transform translate-x-1 group-hover:translate-x-0">
+                                <Button variant="ghost" size="icon" className="w-8 h-8 rounded-lg hover:bg-primary/5 text-muted-foreground hover:text-primary" onClick={() => setReplyTo({ id: comment.id, name: cName ?? "익명" })}><Reply className="w-4 h-4" /></Button>
+                                {(comment.authorId === user?.id || isAdmin) && (
+                                  <Button variant="ghost" size="icon" className="w-8 h-8 rounded-lg hover:bg-destructive/5 text-muted-foreground hover:text-destructive" onClick={() => deleteCommentMutation.mutate({ id: comment.id })}><Trash2 className="w-4 h-4" /></Button>
+                                )}
+                              </div>
+                            </div>
+                            <p className="text-sm text-foreground/90 leading-relaxed font-medium">{comment.content}</p>
+
+                            {/* 답글 리스트 */}
+                            {commentList.filter(r => r.comment.parentId === comment.id).map(({ comment: reply, authorName: rName, authorAvatarUrl: rAvatar }) => (
+                              <div key={reply.id} className="mt-5 flex gap-3 pl-5 border-l-2 border-primary/10 bg-primary/[0.01] py-2 rounded-r-xl">
+                                <div className="w-8 h-8 rounded-lg bg-primary/5 flex items-center justify-center flex-shrink-0 font-bold text-primary text-[10px] overflow-hidden">
+                                  {rAvatar ? <img src={rAvatar} className="w-full h-full object-cover" /> : (rName?.[0] ?? "U")}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center justify-between mb-0.5">
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-bold text-xs text-foreground/80">{rName ?? "익명"}</span>
+                                      <span className="text-[10px] text-muted-foreground font-medium opacity-60">{new Date(reply.createdAt).toLocaleString("ko-KR")}</span>
+                                    </div>
+                                    {(reply.authorId === user?.id || isAdmin) && (
+                                      <button className="text-destructive text-[10px] font-bold hover:underline opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => deleteCommentMutation.mutate({ id: reply.id })}>삭제</button>
+                                    )}
+                                  </div>
+                                  <p className="text-xs text-foreground/80 leading-relaxed font-medium">{reply.content}</p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-center py-20 text-muted-foreground border border-dashed rounded-3xl bg-muted/[0.02]">
+                      <MessageSquare className="w-12 h-12 mx-auto mb-4 opacity-10" />
+                      <p className="text-sm font-medium">아직 댓글이 없습니다. 첫 의견을 나눠보세요!</p>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
 
-            {/* 오른쪽 컬럼: 정보 카드 사이드바 (스크롤 시 고정) */}
+            {/* 3. 우측 사이드바 섹션 */}
             <div className="lg:col-span-1">
               <div className="sticky top-28 space-y-6">
-                {/* 상세 정보 요약 카드 */}
-                <div className="bg-card rounded-3xl border border-border p-8 shadow-sm">
-                  <div className="grid grid-cols-2 gap-y-6 gap-x-4 mb-8 text-sm">
+                <div className="bg-card rounded-3xl border border-border p-8 shadow-sm ring-1 ring-black/5 overflow-hidden relative">
+                  <div className="absolute top-0 right-0 w-24 h-24 bg-primary/5 rounded-full -mr-12 -mt-12 transition-transform group-hover:scale-150" />
+                  
+                  <div className="grid grid-cols-2 gap-y-8 gap-x-4 mb-10 text-sm relative z-10">
                     <div>
-                      <p className="text-muted-foreground font-medium mb-1">모집 구분</p>
-                      <p className="font-bold text-foreground">{post.category}</p>
+                      <p className="text-muted-foreground font-bold text-[11px] uppercase tracking-wider mb-1.5 opacity-60">모집 구분</p>
+                      <p className="font-black text-foreground text-base">{post.category}</p>
                     </div>
                     <div>
-                      <p className="text-muted-foreground font-medium mb-1">진행 방식</p>
-                      <p className="font-bold text-foreground">{(post as any).meetingType ?? "미정"}</p>
+                      <p className="text-muted-foreground font-bold text-[11px] uppercase tracking-wider mb-1.5 opacity-60">진행 방식</p>
+                      <p className="font-black text-foreground text-base">{(post as any).meetingType ?? "미정"}</p>
                     </div>
                     <div>
-                      <p className="text-muted-foreground font-medium mb-1">모집 인원</p>
-                      <p className="font-bold text-foreground">{post.capacity}명</p>
+                      <p className="text-muted-foreground font-bold text-[11px] uppercase tracking-wider mb-1.5 opacity-60">모집 인원</p>
+                      <p className="font-black text-foreground text-base">{post.capacity}명</p>
                     </div>
                     <div>
-                      <p className="text-muted-foreground font-medium mb-1">마감 일정</p>
-                      <p className="font-bold text-foreground">
-                        {deadlineDate ? deadlineDate.toLocaleDateString("ko-KR") : "상시모집"}
-                      </p>
+                      <p className="text-muted-foreground font-bold text-[11px] uppercase tracking-wider mb-1.5 opacity-60">마감 일정</p>
+                      <p className="font-black text-foreground text-base">{deadlineDate ? deadlineDate.toLocaleDateString("ko-KR") : "상시모집"}</p>
                     </div>
                   </div>
 
-                  <div className="mb-8">
-                    <p className="text-muted-foreground text-sm font-medium mb-3">관심 키워드</p>
-                    <div className="flex flex-wrap gap-2">
-                      {parsedKeywords.length > 0 ? (
-                        parsedKeywords.map((kw) => (
-                          <span key={kw} className="px-3 py-1 bg-secondary/50 text-secondary-foreground rounded-lg text-xs font-semibold border border-border">
-                            {kw}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="text-sm text-muted-foreground italic">등록된 키워드가 없습니다.</span>
-                      )}
+                  <div className="mb-10 relative z-10">
+                    <p className="text-muted-foreground text-[11px] font-bold uppercase tracking-wider mb-3 opacity-60">관심 키워드</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {parsedKeywords.map((kw) => (
+                        <span key={kw} className="px-3 py-1.5 bg-secondary text-secondary-foreground rounded-xl text-[11px] font-black border border-border/50 shadow-sm">#{kw}</span>
+                      ))}
+                      {parsedKeywords.length === 0 && <span className="text-xs text-muted-foreground italic font-medium">키워드가 없습니다.</span>}
                     </div>
                   </div>
 
-                  {/* 신청 버튼 섹션 (작성자가 아닌 경우에만 표시) */}
                   {!isAuthor && (
-                    <div className="space-y-4">
+                    <div className="space-y-4 relative z-10">
                       {myApplication ? (
-                        <div className="w-full py-4 bg-primary/5 rounded-2xl border border-primary/20 text-center">
-                          <p className="text-primary font-bold">이미 신청 완료된 모집입니다</p>
-                          <p className="text-xs text-muted-foreground mt-1">상태: {myApplication.status}</p>
+                        <div className="w-full py-5 bg-primary/5 rounded-2xl border-2 border-primary/10 text-center group">
+                          <CheckCircle className="w-6 h-6 text-primary mx-auto mb-2 animate-bounce" />
+                          <p className="text-primary font-black text-base">신청 완료!</p>
+                          <p className="text-[11px] text-muted-foreground mt-1 font-bold">현재 상태: {myApplication.status}</p>
                         </div>
                       ) : displayStatus === "마감" ? (
-                        <Button disabled className="w-full h-14 rounded-2xl text-lg font-bold">모집 마감</Button>
+                        <Button disabled className="w-full h-16 rounded-2xl text-lg font-black opacity-50 cursor-not-allowed">모집 마감</Button>
                       ) : (
-                        <Button
-                          className="w-full h-14 rounded-2xl text-lg font-bold shadow-lg shadow-primary/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
-                          onClick={() => (isAuthenticated ? setApplyDialogOpen(true) : (window.location.href = getLoginUrl()))}
-                        >
-                          {isAuthenticated ? "신청하기" : "로그인하고 신청하기"}
+                        <Button className="w-full h-16 rounded-2xl text-lg font-black shadow-xl shadow-primary/20 transition-all hover:scale-[1.02] active:scale-[0.98] bg-primary hover:bg-primary/90" onClick={() => (isAuthenticated ? setApplyDialogOpen(true) : (window.location.href = getLoginUrl()))}>
+                          지금 신청하기
                         </Button>
                       )}
-
-                      {/* 메시지 보내기 버튼 (로그인한 경우에만 표시) */}
                       {isAuthenticated && (
-                        <Button
-                          variant="outline"
-                          className="w-full h-12 rounded-xl font-bold border-primary/20 text-primary hover:bg-primary/5"
-                          onClick={() => setMessageModalOpen(true)}
-                        >
-                          작성자에게 문의하기
+                        <Button variant="outline" className="w-full h-14 rounded-2xl font-black border-2 border-primary/10 text-primary hover:bg-primary/5 transition-all" onClick={() => setMessageModalOpen(true)}>
+                          작성자에게 1:1 문의
                         </Button>
                       )}
                     </div>
                   )}
                 </div>
 
-                {/* 작성자 간이 정보 섹션 */}
-                <div className="bg-muted/30 rounded-3xl p-6 flex items-center gap-4 border border-border/50">
-                  <div className="w-12 h-12 rounded-2xl bg-white shadow-sm flex items-center justify-center font-black text-primary text-xl flex-shrink-0">
-                    {authorName?.[0] ?? "U"}
+                {/* 작성자 정보 카드 */}
+                <div className="bg-card rounded-3xl p-6 flex items-center gap-4 border border-border shadow-sm group hover:border-primary/30 transition-all">
+                  <div className="w-14 h-14 rounded-2xl bg-primary/5 flex items-center justify-center font-black text-primary text-2xl flex-shrink-0 overflow-hidden border border-primary/10 shadow-inner">
+                    {authorAvatarUrl ? <img src={authorAvatarUrl} className="w-full h-full object-cover" /> : (authorName?.[0] ?? "U")}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-bold text-foreground truncate">{authorName ?? "익명"}</p>
-                    {parsedAuthorKeywords.length > 0 && (
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {parsedAuthorKeywords.map((kw) => (
-                          <span key={kw} className="text-[10px] text-muted-foreground bg-white/50 px-1.5 py-0.5 rounded border border-border/50">
-                            #{kw}
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                    <p className="text-[10px] font-black text-primary uppercase tracking-tighter mb-0.5 opacity-60">글쓴이</p>
+                    <p className="font-black text-foreground text-lg truncate mb-1">{authorName ?? "익명"}</p>
+                    <div className="flex flex-wrap gap-1">
+                      {parsedAuthorKeywords.map((kw) => (
+                        <span key={kw} className="text-[9px] font-bold text-muted-foreground bg-muted px-1.5 py-0.5 rounded-lg border border-border/50 transition-colors group-hover:border-primary/20 group-hover:text-primary/70">#{kw}</span>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -400,70 +484,36 @@ export default function PostDetail() {
         </div>
       </div>
 
-      {/* [신청 모달] */}
+      {/* 모달 섹션 */}
       <Dialog open={applyDialogOpen} onOpenChange={setApplyDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="font-black">신청하기</DialogTitle>
-            <DialogDescription>
-              <span className="font-semibold text-foreground">{post.title}</span>에 신청합니다.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-2">
-            <label className="text-sm font-semibold text-foreground mb-2 block">
-              한 줄 소개 <span className="text-muted-foreground font-normal">(선택)</span>
-            </label>
-            <Textarea
-              value={introduction}
-              onChange={(e) => setIntroduction(e.target.value)}
-              placeholder="자신을 간단히 소개해주세요 (최대 300자)"
-              maxLength={300}
-              rows={4}
-              className="resize-none"
-            />
-            <p className="text-xs text-muted-foreground mt-1 text-right">{introduction.length}/300</p>
+        <DialogContent className="rounded-3xl max-w-md">
+          <DialogHeader><DialogTitle className="text-2xl font-black">지원서 작성</DialogTitle><DialogDescription className="font-medium">준비되셨나요? <span className="font-black text-primary">"{post.title}"</span>팀이 당신을 기다립니다!</DialogDescription></DialogHeader>
+          <div className="py-4">
+            <label className="text-sm font-black mb-3 block text-foreground/70 px-1">자기소개 및 지원 동기</label>
+            <Textarea value={introduction} onChange={(e) => setIntroduction(e.target.value)} placeholder="간단한 인사와 함께 본인의 강점을 어필해보세요! (최대 300자)" maxLength={300} rows={5} className="resize-none rounded-2xl border-border focus-visible:ring-primary/20 p-4 font-medium" />
+            <p className="text-[11px] text-muted-foreground mt-2 text-right font-bold px-1">{introduction.length}/300자</p>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setApplyDialogOpen(false)}>취소</Button>
-            <Button
-              onClick={() => applyMutation.mutate({ postId, introduction: introduction || undefined })}
-              disabled={applyMutation.isPending}
-              className="font-semibold"
-            >
-              {applyMutation.isPending ? "신청 중..." : "신청 완료"}
-            </Button>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="ghost" className="rounded-xl font-bold" onClick={() => setApplyDialogOpen(false)}>다음에 할게요</Button>
+            <Button onClick={() => applyMutation.mutate({ postId, introduction: introduction || undefined })} disabled={applyMutation.isPending} className="font-black rounded-xl px-8 shadow-lg shadow-primary/20">보내기</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* [삭제 확인 모달] */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>게시글을 삭제하시겠습니까?</AlertDialogTitle>
-            <AlertDialogDescription>
-              삭제된 게시글은 복구할 수 없습니다. 기존 신청 내역도 함께 삭제됩니다.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
+        <AlertDialogContent className="rounded-3xl">
+          <AlertDialogHeader><AlertDialogTitle className="text-xl font-black">정말 삭제하시겠습니까?</AlertDialogTitle><AlertDialogDescription className="font-medium text-base">삭제된 글과 모든 신청 내역은 다시 되돌릴 수 없습니다. 신중하게 선택해주세요!</DialogDescription></AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>취소</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => deleteMutation.mutate({ id: post.id })}
-              className="bg-destructive hover:bg-destructive/90"
-            >
-              삭제
-            </AlertDialogAction>
+            <AlertDialogCancel className="rounded-xl font-bold">취소</AlertDialogCancel>
+            <AlertDialogAction onClick={() => deleteMutation.mutate({ id: post.id })} className="bg-destructive hover:bg-destructive/90 rounded-xl font-black px-8">삭제하겠습니다</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      {/* [메시지 모달] */}
-      {(messageModalOpen && (selectedReceiver || (data && !selectedReceiver))) && (
+
+      {messageModalOpen && (
         <MessageModal
           open={messageModalOpen}
-          onOpenChange={(open) => {
-            setMessageModalOpen(open);
-            if (!open) setSelectedReceiver(null); // 모달 닫힐 때 선택된 수신자 초기화
-          }}
+          onOpenChange={(open) => { setMessageModalOpen(open); if (!open) setSelectedReceiver(null); }}
           receiverId={selectedReceiver?.id ?? post.authorId}
           receiverName={selectedReceiver?.name ?? authorName ?? "익명"}
           postId={post.id}

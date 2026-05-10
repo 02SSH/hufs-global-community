@@ -15,6 +15,11 @@ import {
   messages,
   Message,
   InsertMessage,
+  comments,
+  likes,
+  bookmarks,
+  Comment,
+  InsertComment,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -46,7 +51,7 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   const values: InsertUser = { openId: user.openId };
   const updateSet: Record<string, unknown> = {};
 
-  const textFields = ["name", "email", "loginMethod"] as const;
+  const textFields = ["name", "email", "loginMethod", "avatarUrl"] as const;
   type TextField = (typeof textFields)[number];
   
   // 변경된 필드만 추출하여 업데이트 세트 구성
@@ -161,6 +166,8 @@ export async function listPosts(opts: {
     .select({
       post: posts,
       authorName: users.name,
+      likeCount: sql<number>`(SELECT count(*) FROM ${likes} WHERE ${likes.postId} = ${posts.id})`,
+      commentCount: sql<number>`(SELECT count(*) FROM ${comments} WHERE ${comments.postId} = ${posts.id})`,
     })
     .from(posts)
     .leftJoin(users, eq(posts.authorId, users.id))
@@ -173,18 +180,26 @@ export async function listPosts(opts: {
     .limit(opts.limit ?? 20)
     .offset(opts.offset ?? 0);
 
-  return query;
+  const result = await query;
+  return result.map(r => ({
+    ...r,
+    likeCount: Number(r.likeCount),
+    commentCount: Number(r.commentCount),
+  }));
 }
 
 // * 게시글 상세 정보(작성자 정보 포함)를 조회하는 함수
-export async function getPostById(id: number) {
+export async function getPostById(id: number, userId?: number) {
   const db = await getDb();
   if (!db) return undefined;
+  
+  // 1. 기본 게시글 정보 조회
   const result = await db
     .select({
       post: posts,
       authorName: users.name,
       authorOpenId: users.openId,
+      authorAvatarUrl: users.avatarUrl,
       authorKeywords: profiles.keywords,
     })
     .from(posts)
@@ -192,7 +207,32 @@ export async function getPostById(id: number) {
     .leftJoin(profiles, eq(users.id, profiles.userId))
     .where(eq(posts.id, id))
     .limit(1);
-  return result.length > 0 ? result[0] : undefined;
+
+  if (result.length === 0) return undefined;
+  const postData = result[0];
+
+  // 2. 좋아요 및 북마크 카운트 조회
+  const likeCountResult = await db.select({ count: sql<number>`count(*)` }).from(likes).where(eq(likes.postId, id));
+  const bookmarkCountResult = await db.select({ count: sql<number>`count(*)` }).from(bookmarks).where(eq(bookmarks.postId, id));
+
+  // 3. 현재 유저의 좋아요/북마크 여부 확인
+  let isLiked = false;
+  let isBookmarked = false;
+
+  if (userId) {
+    const userLike = await db.select().from(likes).where(and(eq(likes.userId, userId), eq(likes.postId, id))).limit(1);
+    const userBookmark = await db.select().from(bookmarks).where(and(eq(bookmarks.userId, userId), eq(bookmarks.postId, id))).limit(1);
+    isLiked = userLike.length > 0;
+    isBookmarked = userBookmark.length > 0;
+  }
+
+  return {
+    ...postData,
+    likeCount: Number(likeCountResult[0].count),
+    bookmarkCount: Number(bookmarkCountResult[0].count),
+    isLiked,
+    isBookmarked,
+  };
 }
 
 // * 새로운 게시글을 작성하는 함수
@@ -230,6 +270,97 @@ export async function getPostsByAuthor(authorId: number) {
   const db = await getDb();
   if (!db) return [];
   return db.select().from(posts).where(eq(posts.authorId, authorId)).orderBy(desc(posts.createdAt));
+}
+
+// ─── 댓글(Comments) 관련 함수 ───────────────────────────────────────────────────
+
+// * 특정 게시글의 모든 댓글을 최신순으로 조회하는 함수
+export async function getCommentsByPost(postId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      comment: comments,
+      authorName: users.name,
+      authorAvatarUrl: users.avatarUrl,
+    })
+    .from(comments)
+    .leftJoin(users, eq(comments.authorId, users.id))
+    .where(eq(comments.postId, postId))
+    .orderBy(comments.createdAt);
+}
+
+// * 새로운 댓글을 작성하는 함수
+export async function createComment(data: InsertComment) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  const result = await db.insert(comments).values(data).returning();
+  return result[0];
+}
+
+// * 댓글을 삭제하는 함수
+export async function deleteComment(id: number, userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  await db.delete(comments).where(and(eq(comments.id, id), eq(comments.authorId, userId)));
+}
+
+// ─── 좋아요 및 북마크(Likes & Bookmarks) 관련 함수 ───────────────────────────────
+
+// * 좋아요 토글 함수
+export async function toggleLike(userId: number, postId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  
+  const existing = await db
+    .select()
+    .from(likes)
+    .where(and(eq(likes.userId, userId), eq(likes.postId, postId)))
+    .limit(1);
+
+  if (existing.length > 0) {
+    await db.delete(likes).where(and(eq(likes.userId, userId), eq(likes.postId, postId)));
+    return { liked: false };
+  } else {
+    await db.insert(likes).values({ userId, postId });
+    return { liked: true };
+  }
+}
+
+// * 북마크 토글 함수
+export async function toggleBookmark(userId: number, postId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  
+  const existing = await db
+    .select()
+    .from(bookmarks)
+    .where(and(eq(bookmarks.userId, userId), eq(bookmarks.postId, postId)))
+    .limit(1);
+
+  if (existing.length > 0) {
+    await db.delete(bookmarks).where(and(eq(bookmarks.userId, userId), eq(bookmarks.postId, postId)));
+    return { bookmarked: false };
+  } else {
+    await db.insert(bookmarks).values({ userId, postId });
+    return { bookmarked: true };
+  }
+}
+
+// * 사용자가 북마크한 게시글 목록을 조회하는 함수
+export async function getBookmarkedPosts(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      post: posts,
+      authorName: users.name,
+    })
+    .from(bookmarks)
+    .innerJoin(posts, eq(bookmarks.postId, posts.id))
+    .leftJoin(users, eq(posts.authorId, users.id))
+    .where(eq(bookmarks.userId, userId))
+    .orderBy(desc(bookmarks.createdAt));
 }
 
 // ─── 모집 신청(Applications) 관련 함수 ──────────────────────────────────────────

@@ -17,6 +17,9 @@ import {
   Clock,
   Tag,
   ShieldCheck,
+  Bookmark,
+  Heart,
+  Eye,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -32,7 +35,7 @@ const CATEGORY_STYLES: Record<string, string> = {
   스터디: "bg-pink-100 text-pink-700",
 };
 
-type Tab = "posts" | "applications";
+type Tab = "posts" | "applications" | "bookmarks";
 
 export default function MyPage() {
   const { user, isAuthenticated } = useAuth();
@@ -46,6 +49,10 @@ export default function MyPage() {
     undefined,
     { enabled: isAuthenticated, refetchInterval: 30000 }
   );
+
+  const { data: myBookmarks, isLoading: bookmarksLoading } = trpc.post.myBookmarks.useQuery(undefined, {
+    enabled: isAuthenticated,
+  });
 
   if (!isAuthenticated) {
     return (
@@ -61,218 +68,188 @@ export default function MyPage() {
   const validApplications = myApplications?.filter((a) => a.post) ?? [];
   const pendingCount = validApplications.filter((a) => a.application.status === "대기중").length;
 
+  const renderPostCard = (post: any, showStats = false) => {
+    const deadlineDate = post.deadline ? new Date(post.deadline) : null;
+    const isExpired = deadlineDate ? deadlineDate < new Date() : false;
+    const displayStatus = isExpired ? "마감" : post.status;
+    let parsedKeywords: string[] = [];
+    try { parsedKeywords = JSON.parse(post.keywords ?? "[]"); } catch { /* ignore */ }
+
+    return (
+      <Link key={post.id} href={`/post/${post.id}`} className="block no-underline group">
+        <div className="bg-card rounded-2xl border border-border p-5 hover:shadow-md hover:border-primary/30 transition-all">
+          <div className="flex gap-4">
+            {post.imageUrl && (
+              <div className="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0 border border-border">
+                <img src={post.imageUrl} className="w-full h-full object-cover" />
+              </div>
+            )}
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 mb-2">
+                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${CATEGORY_STYLES[post.category]}`}>
+                  {post.category}
+                </span>
+                <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${displayStatus === "모집중" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
+                  {displayStatus}
+                </span>
+              </div>
+              <h3 className="font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1">
+                {post.title}
+              </h3>
+              <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1">
+                  <Users className="w-3 h-3" />
+                  {post.capacity}명
+                </span>
+                {deadlineDate && (
+                  <span className="flex items-center gap-1">
+                    <Calendar className="w-3 h-3" />
+                    {deadlineDate.toLocaleDateString("ko-KR")}
+                  </span>
+                )}
+                {showStats && (
+                  <>
+                    <span className="flex items-center gap-1 text-pink-500">
+                      <Heart className="w-3 h-3 fill-current" />
+                      {(post as any).likeCount ?? 0}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Eye className="w-3 h-3" />
+                      {post.viewCount}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-muted-foreground flex-shrink-0 group-hover:text-primary transition-colors mt-1" />
+          </div>
+        </div>
+      </Link>
+    );
+  };
+
   return (
     <Layout>
       <div className="container py-8">
-        {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center border border-primary/20">
               <LayoutDashboard className="w-6 h-6 text-primary" />
             </div>
             <div>
-              <h1 className="text-3xl font-black text-foreground">마이페이지</h1>
-              <p className="text-muted-foreground font-light text-sm">{user?.name}님의 활동 현황</p>
+              <h1 className="text-3xl font-black text-foreground tracking-tight">마이페이지</h1>
+              <p className="text-muted-foreground font-medium text-sm">{user?.name}님의 커뮤니티 활동</p>
             </div>
           </div>
           <div className="flex gap-2">
-            <Link href="/profile">
-              <Button variant="outline" size="sm" className="font-semibold">
-                프로필 설정
-              </Button>
-            </Link>
-            <Link href="/post/new">
-              <Button size="sm" className="gap-1.5 font-semibold">
-                <PenSquare className="w-4 h-4" />
-                모집 글 작성
-              </Button>
-            </Link>
+            <Link href="/profile"><Button variant="outline" size="sm" className="font-bold rounded-xl px-4 h-11 border-border">프로필 설정</Button></Link>
+            <Link href="/post/new"><Button size="sm" className="gap-2 font-black rounded-xl px-6 h-11 shadow-lg shadow-primary/10"><PenSquare className="w-4 h-4" /> 모집 글 작성</Button></Link>
           </div>
         </div>
 
-        {/* Stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-8">
-          <div className="bg-card rounded-2xl border border-border p-5">
-            <p className="text-sm text-muted-foreground font-light mb-1">작성한 모집 글</p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-10">
+          <div className="bg-card rounded-2xl border border-border p-5 shadow-sm">
+            <p className="text-[11px] text-muted-foreground font-black uppercase tracking-wider mb-1 opacity-60">작성한 글</p>
             <p className="text-3xl font-black text-foreground">{myPosts?.length ?? 0}</p>
           </div>
-          <div className="bg-card rounded-2xl border border-border p-5">
-            <p className="text-sm text-muted-foreground font-light mb-1">신청한 모집</p>
+          <div className="bg-card rounded-2xl border border-border p-5 shadow-sm">
+            <p className="text-[11px] text-muted-foreground font-black uppercase tracking-wider mb-1 opacity-60">신청한 모집</p>
             <p className="text-3xl font-black text-foreground">{validApplications.length}</p>
           </div>
-          <div className="bg-card rounded-2xl border border-border p-5 col-span-2 sm:col-span-1">
-            <p className="text-sm text-muted-foreground font-light mb-1">대기 중인 신청</p>
+          <div className="bg-card rounded-2xl border border-border p-5 shadow-sm">
+            <p className="text-[11px] text-muted-foreground font-black uppercase tracking-wider mb-1 opacity-60">저장한 글</p>
+            <p className="text-3xl font-black text-foreground">{myBookmarks?.length ?? 0}</p>
+          </div>
+          <div className="bg-card rounded-2xl border border-border p-5 shadow-sm">
+            <p className="text-[11px] text-muted-foreground font-black uppercase tracking-wider mb-1 opacity-60">대기 중</p>
             <p className="text-3xl font-black text-primary">{pendingCount}</p>
           </div>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-1 bg-muted rounded-xl p-1 mb-6 w-fit">
-          <button
-            onClick={() => setActiveTab("posts")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
-              activeTab === "posts"
-                ? "bg-card text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <PenSquare className="w-4 h-4" />
-            내 모집 글
-            {myPosts && myPosts.length > 0 && (
-              <span className="bg-primary/10 text-primary text-xs px-1.5 py-0.5 rounded-full">
-                {myPosts.length}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setActiveTab("applications")}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
-              activeTab === "applications"
-                ? "bg-card text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <ClipboardList className="w-4 h-4" />
-            신청 현황
-            {pendingCount > 0 && (
-              <span className="bg-primary text-primary-foreground text-xs px-1.5 py-0.5 rounded-full">
-                {pendingCount}
-              </span>
-            )}
-          </button>
+        <div className="flex gap-1 bg-muted/50 rounded-2xl p-1.5 mb-8 w-fit border border-border/50">
+          {[
+            { id: "posts", label: "내 모집 글", icon: PenSquare, count: myPosts?.length },
+            { id: "applications", label: "신청 현황", icon: ClipboardList, count: pendingCount, highlight: true },
+            { id: "bookmarks", label: "저장한 글", icon: Bookmark, count: myBookmarks?.length },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id as Tab)}
+              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
+                activeTab === tab.id ? "bg-card text-foreground shadow-md ring-1 ring-black/5" : "text-muted-foreground hover:text-foreground hover:bg-card/50"
+              }`}
+            >
+              <tab.icon className="w-4 h-4" />
+              {tab.label}
+              {tab.count !== undefined && tab.count > 0 && (
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-black ${tab.highlight ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary"}`}>
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          ))}
         </div>
 
-        {/* Tab Content */}
-        {activeTab === "posts" ? (
-          <div>
-            {postsLoading ? (
-              <div className="space-y-3">
-                {[...Array(3)].map((_, i) => (
-                  <div key={i} className="h-24 bg-muted rounded-2xl animate-pulse" />
-                ))}
-              </div>
-            ) : myPosts && myPosts.length > 0 ? (
-              <div className="space-y-3">
-                {myPosts.map((post) => {
-                  const deadlineDate = post.deadline ? new Date(post.deadline) : null;
-                  const isExpired = deadlineDate ? deadlineDate < new Date() : false;
-                  const displayStatus = isExpired ? "마감" : post.status;
-                  let parsedKeywords: string[] = [];
-                  try { parsedKeywords = JSON.parse(post.keywords ?? "[]"); } catch { /* ignore */ }
+        <div className="min-h-[400px]">
+          {activeTab === "posts" && (
+            <div className="space-y-4">
+              {postsLoading ? [...Array(3)].map((_, i) => <div key={i} className="h-28 bg-muted/50 rounded-2xl animate-pulse" />) :
+               myPosts && myPosts.length > 0 ? myPosts.map(p => renderPostCard(p, true)) : (
+                <div className="text-center py-20 bg-muted/10 rounded-3xl border border-dashed border-border">
+                  <PenSquare className="w-12 h-12 mx-auto mb-4 opacity-10" />
+                  <p className="font-bold text-muted-foreground">작성한 모집 글이 없습니다</p>
+                  <Link href="/post/new"><Button className="mt-4 rounded-xl font-bold" size="sm">첫 글 작성하기</Button></Link>
+                </div>
+              )}
+            </div>
+          )}
 
-                  return (
-                    <Link key={post.id} href={`/post/${post.id}`} className="block no-underline group">
-                      <div className="bg-card rounded-2xl border border-border p-5 hover:shadow-md hover:border-primary/30 transition-all">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-2">
-                              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${CATEGORY_STYLES[post.category]}`}>
-                                {post.category}
-                              </span>
-                              <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${displayStatus === "모집중" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
-                                {displayStatus}
-                              </span>
-                            </div>
-                            <h3 className="font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1">
-                              {post.title}
-                            </h3>
-                            <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
-                              <span className="flex items-center gap-1">
-                                <Users className="w-3 h-3" />
-                                {post.capacity}명
-                              </span>
-                              {deadlineDate && (
-                                <span className="flex items-center gap-1">
-                                  <Calendar className="w-3 h-3" />
-                                  {deadlineDate.toLocaleDateString("ko-KR")} 마감
-                                </span>
-                              )}
-                              {parsedKeywords.length > 0 && (
-                                <span className="flex items-center gap-1">
-                                  <Tag className="w-3 h-3" />
-                                  {parsedKeywords.slice(0, 2).join(", ")}
-                                </span>
-                              )}
-                            </div>
+          {activeTab === "applications" && (
+            <div className="space-y-4">
+              {appsLoading ? [...Array(3)].map((_, i) => <div key={i} className="h-28 bg-muted/50 rounded-2xl animate-pulse" />) :
+               validApplications.length > 0 ? validApplications.map(({ application, post }) => {
+                const statusConfig = STATUS_CONFIG[application.status];
+                const StatusIcon = statusConfig.icon;
+                return (
+                  <Link key={application.id} href={`/post/${post.id}`} className="block no-underline group">
+                    <div className="bg-card rounded-2xl border border-border p-5 hover:shadow-md transition-all">
+                      <div className="flex gap-4">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-2">
+                            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${CATEGORY_STYLES[post.category]}`}>{post.category}</span>
+                            <span className={`flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full border ${statusConfig.color}`}><StatusIcon className="w-3 h-3" />{statusConfig.label}</span>
                           </div>
-                          <ArrowRight className="w-4 h-4 text-muted-foreground flex-shrink-0 group-hover:text-primary transition-colors mt-1" />
+                          <h3 className="font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1">{post.title}</h3>
+                          <p className="text-[11px] text-muted-foreground mt-2 font-medium">{new Date(application.createdAt).toLocaleDateString("ko-KR")} 신청</p>
                         </div>
+                        <ArrowRight className="w-4 h-4 text-muted-foreground flex-shrink-0 group-hover:text-primary transition-colors mt-1" />
                       </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="text-center py-16 text-muted-foreground">
-                <PenSquare className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                <p className="font-semibold">아직 작성한 모집 글이 없습니다</p>
-                <p className="text-sm mt-1">첫 번째 모집 글을 작성해보세요!</p>
-                <Link href="/post/new">
-                  <Button className="mt-4" size="sm">모집 글 작성하기</Button>
-                </Link>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div>
-            {appsLoading ? (
-              <div className="space-y-3">
-                {[...Array(3)].map((_, i) => (
-                  <div key={i} className="h-24 bg-muted rounded-2xl animate-pulse" />
-                ))}
-              </div>
-            ) : validApplications.length > 0 ? (
-              <div className="space-y-3">
-                {validApplications.map(({ application, post }) => {
-                  if (!post) return null;
-                  const statusConfig = STATUS_CONFIG[application.status];
-                  const StatusIcon = statusConfig.icon;
+                    </div>
+                  </Link>
+                );
+              }) : (
+                <div className="text-center py-20 bg-muted/10 rounded-3xl border border-dashed border-border">
+                  <ClipboardList className="w-12 h-12 mx-auto mb-4 opacity-10" />
+                  <p className="font-bold text-muted-foreground">신청한 모집이 없습니다</p>
+                  <Link href="/board"><Button className="mt-4 rounded-xl font-bold" size="sm">모집 보러가기</Button></Link>
+                </div>
+              )}
+            </div>
+          )}
 
-                  return (
-                    <Link key={application.id} href={`/post/${post.id}`} className="block no-underline group">
-                      <div className="bg-card rounded-2xl border border-border p-5 hover:shadow-md hover:border-primary/30 transition-all">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-2">
-                              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${CATEGORY_STYLES[post.category]}`}>
-                                {post.category}
-                              </span>
-                              <span className={`flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full border ${statusConfig.color}`}>
-                                <StatusIcon className="w-3 h-3" />
-                                {statusConfig.label}
-                              </span>
-                            </div>
-                            <h3 className="font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1">
-                              {post.title}
-                            </h3>
-                            {application.introduction && (
-                              <p className="text-xs text-muted-foreground mt-1 line-clamp-1">
-                                내 소개: {application.introduction}
-                              </p>
-                            )}
-                            <p className="text-xs text-muted-foreground mt-1">
-                              {new Date(application.createdAt).toLocaleDateString("ko-KR")} 신청
-                            </p>
-                          </div>
-                          <ArrowRight className="w-4 h-4 text-muted-foreground flex-shrink-0 group-hover:text-primary transition-colors mt-1" />
-                        </div>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="text-center py-16 text-muted-foreground">
-                <ClipboardList className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                <p className="font-semibold">아직 신청한 모집이 없습니다</p>
-                <p className="text-sm mt-1">관심 있는 동아리, 학회, 스터디에 신청해보세요!</p>
-                <Link href="/board">
-                  <Button className="mt-4" size="sm">게시판 보러가기</Button>
-                </Link>
-              </div>
-            )}
-          </div>
-        )}
+          {activeTab === "bookmarks" && (
+            <div className="space-y-4">
+              {bookmarksLoading ? [...Array(3)].map((_, i) => <div key={i} className="h-28 bg-muted/50 rounded-2xl animate-pulse" />) :
+               myBookmarks && myBookmarks.length > 0 ? myBookmarks.map(p => renderPostCard(p, true)) : (
+                <div className="text-center py-20 bg-muted/10 rounded-3xl border border-dashed border-border">
+                  <Bookmark className="w-12 h-12 mx-auto mb-4 opacity-10" />
+                  <p className="font-bold text-muted-foreground">저장한 글이 없습니다</p>
+                  <p className="text-xs text-muted-foreground mt-1">관심 있는 게시글의 북마크 아이콘을 눌러보세요!</p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </Layout>
   );
