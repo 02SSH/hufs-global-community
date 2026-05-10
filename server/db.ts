@@ -12,7 +12,6 @@ import {
   posts,
   profiles,
   users,
-  emailVerifications,
   messages,
   Message,
   InsertMessage,
@@ -231,41 +230,6 @@ export async function getPostsByAuthor(authorId: number) {
   const db = await getDb();
   if (!db) return [];
   return db.select().from(posts).where(eq(posts.authorId, authorId)).orderBy(desc(posts.createdAt));
-}
-
-// ─── 이메일 인증(Email Verification) 관련 함수 ─────────────────────────────────
-
-// * 생성된 이메일 인증 코드를 저장하는 함수
-export async function createEmailVerification(data: { userId: number; email: string; code: string; expiresAt: Date }) {
-  const db = await getDb();
-  if (!db) throw new Error("DB 사용 불가능");
-  await db.insert(emailVerifications).values(data);
-}
-
-// * 특정 유저의 인증 코드가 맞는지 확인하는 함수
-export async function getEmailVerification(userId: number, code: string) {
-  const db = await getDb();
-  if (!db) return undefined;
-  const result = await db
-    .select()
-    .from(emailVerifications)
-    .where(and(eq(emailVerifications.userId, userId), eq(emailVerifications.code, code)))
-    .limit(1);
-  return result.length > 0 ? result[0] : undefined;
-}
-
-// * 인증 시도 후 기존 인증 기록을 삭제하는 함수
-export async function deleteEmailVerification(userId: number) {
-  const db = await getDb();
-  if (!db) throw new Error("DB 사용 불가능");
-  await db.delete(emailVerifications).where(eq(emailVerifications.userId, userId));
-}
-
-// * 사용자의 학교 인증 상태를 완료로 업데이트하는 함수
-export async function updateUserVerification(userId: number, email: string) {
-  const db = await getDb();
-  if (!db) throw new Error("DB 사용 불가능");
-  await db.update(users).set({ isVerified: 1, verifiedEmail: email }).where(eq(users.id, userId));
 }
 
 // ─── 모집 신청(Applications) 관련 함수 ──────────────────────────────────────────

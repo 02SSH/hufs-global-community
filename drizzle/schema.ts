@@ -15,8 +15,6 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: varchar("role", { length: 20 }).$type<"user" | "admin">().default("user").notNull(),
-  isVerified: integer("isVerified").$type<0 | 1>().default(0).notNull(), // 0: false, 1: true
-  verifiedEmail: text("verifiedEmail"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().$onUpdateFn(() => new Date()).notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -24,19 +22,6 @@ export const users = pgTable("users", {
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
-
-// 이메일 인증 테이블
-export const emailVerifications = pgTable("email_verifications", {
-  id: serial("id").primaryKey(),
-  userId: integer("userId").notNull(),
-  email: text("email").notNull(),
-  code: varchar("code", { length: 6 }).notNull(),
-  expiresAt: timestamp("expiresAt").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
-
-export type EmailVerification = typeof emailVerifications.$inferSelect;
-export type InsertEmailVerification = typeof emailVerifications.$inferInsert;
 
 // 사용자 프로필 테이블
 export const profiles = pgTable("profiles", {

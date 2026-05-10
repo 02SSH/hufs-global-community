@@ -18,16 +18,11 @@ import {
   upsertProfile,
   getAllUsers,
   deleteUser,
-  createEmailVerification,
-  getEmailVerification,
-  deleteEmailVerification,
-  updateUserVerification,
   sendMessage,
   getMessages,
   getConversations,
   markMessagesAsRead,
 } from "./db";
-import { sendVerificationCode } from "./email";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -78,87 +73,6 @@ export const appRouter = router({
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
-    }),
-
-    // 이메일 인증 번호 발송 요청
-    requestEmailVerification: protectedProcedure
-      .input(z.object({ email: z.string().email() }))
-      .mutation(async ({ ctx, input }) => {
-        console.log(`[Auth] 인증 요청: ${input.email} (User: ${ctx.user.id})`);
-        
-        // 실제 서비스 시 주석 해제하여 학교 메일 도메인 강제 가능
-        /*
-        if (!input.email.endsWith("@hufs.ac.kr")) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "학교 이메일(@hufs.ac.kr)만 인증 가능합니다." });
-        }
-        */
-
-        try {
-          // 기존 인증 시도 기록 삭제
-          await deleteEmailVerification(ctx.user.id);
-
-          // 6자리 난수 생성 및 5분 유효기간 설정
-          const code = Math.floor(100000 + Math.random() * 900000).toString();
-          const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
-
-          // DB에 인증 정보 임시 저장
-          await createEmailVerification({
-            userId: ctx.user.id,
-            email: input.email,
-            code,
-            expiresAt,
-          });
-
-          // 실제 메일 발송 (Nodemailer 사용)
-          await sendVerificationCode(input.email, code);
-
-          return { success: true };
-        } catch (error: any) {
-          console.error("[Auth] 인증 요청 실패:", error);
-          throw new TRPCError({
-            code: "INTERNAL_SERVER_ERROR",
-            message: error.message || "인증 처리 중 오류가 발생했습니다.",
-          });
-        }
-      }),
-
-    // 입력받은 인증 번호 검증
-    verifyEmailCode: protectedProcedure
-      .input(z.object({ code: z.string().length(6) }))
-      .mutation(async ({ ctx, input }) => {
-        const verification = await getEmailVerification(ctx.user.id, input.code);
-
-        if (!verification) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "인증 번호가 일치하지 않습니다." });
-        }
-
-        // 유효 기간 확인
-        if (new Date() > verification.expiresAt) {
-          await deleteEmailVerification(ctx.user.id);
-          throw new TRPCError({ code: "BAD_REQUEST", message: "인증 번호가 만료되었습니다. 다시 시도해 주세요." });
-        }
-
-        // 유저 정보에 인증 상태 기록
-        await updateUserVerification(ctx.user.id, verification.email);
-        // 사용한 인증 정보 삭제
-        await deleteEmailVerification(ctx.user.id);
-
-        return { success: true };
-      }),
-
-    // 관리자 확인용 SMTP 설정 상태 조회
-    getSmtpStatus: publicProcedure.query(async () => {
-      const user = ENV.smtp.user || "";
-      const maskedUser = user.length > 3 ? `${user.substring(0, 3)}***` : user;
-      
-      return {
-        host: ENV.smtp.host,
-        port: ENV.smtp.port,
-        secure: ENV.smtp.secure,
-        userPresent: !!ENV.smtp.user,
-        passPresent: !!ENV.smtp.pass,
-        maskedUser,
-      };
     }),
   }),
 

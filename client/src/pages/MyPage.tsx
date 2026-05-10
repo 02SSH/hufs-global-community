@@ -19,7 +19,6 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
-import { SchoolVerificationModal } from "@/components/SchoolVerificationModal";
 
 const STATUS_CONFIG = {
   대기중: { label: "대기중", icon: Clock, color: "text-amber-600 bg-amber-50 border-amber-200" },
@@ -47,10 +46,6 @@ export default function MyPage() {
     undefined,
     { enabled: isAuthenticated, refetchInterval: 30000 }
   );
-
-  const { data: smtpStatus } = trpc.auth.getSmtpStatus.useQuery();
-
-  const [isModalOpen, setIsModalOpen] = useState(false);
 
   if (!isAuthenticated) {
     return (
@@ -110,47 +105,6 @@ export default function MyPage() {
             <p className="text-3xl font-black text-primary">{pendingCount}</p>
           </div>
         </div>
-
-        {/* School Verification Section */}
-        <div className="mb-8">
-          <div className="bg-gradient-to-br from-primary/5 to-primary/10 rounded-3xl border border-primary/20 p-6 sm:p-8">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-2xl bg-white shadow-sm flex items-center justify-center flex-shrink-0">
-                  <ShieldCheck className={`w-6 h-6 ${user?.isVerified ? "text-green-500" : "text-primary"}`} />
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
-                    학교 이메일 인증
-                    {user?.isVerified === 1 && (
-                      <span className="text-xs bg-green-500 text-white px-2 py-0.5 rounded-full">인증 완료</span>
-                    )}
-                  </h2>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    {user?.isVerified === 1 
-                      ? `${user.verifiedEmail} 계정으로 인증되었습니다.`
-                      : "HUFS 이메일로 인증하고 커뮤니티 신뢰도를 높여보세요."}
-                  </p>
-                </div>
-              </div>
-
-              {user?.isVerified !== 1 && (
-                <Button 
-                  onClick={() => setIsModalOpen(true)}
-                  className="w-full md:w-auto h-12 px-8 rounded-2xl font-black shadow-xl shadow-primary/20 transition-all hover:scale-105 active:scale-95"
-                >
-                  학교 인증하기
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <SchoolVerificationModal 
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-          onSuccess={() => window.location.reload()}
-        />
 
         {/* Tabs */}
         <div className="flex gap-1 bg-muted rounded-xl p-1 mb-6 w-fit">
