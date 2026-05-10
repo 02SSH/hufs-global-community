@@ -299,7 +299,30 @@ export async function incrementViewCount(id: number) {
 export async function getPostsByAuthor(authorId: number) {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(posts).where(eq(posts.authorId, authorId)).orderBy(desc(posts.createdAt));
+  
+  try {
+    const result = await db
+      .select({
+        post: posts,
+        authorName: users.name,
+        likeCount: sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`,
+        commentCount: sql<number>`(SELECT count(*)::int FROM comments WHERE comments."postId" = posts.id)`,
+      })
+      .from(posts)
+      .leftJoin(users, eq(posts.authorId, users.id))
+      .where(eq(posts.authorId, authorId))
+      .orderBy(desc(posts.createdAt));
+      
+    return result.map(r => ({
+      ...r,
+      likeCount: Number(r.likeCount || 0),
+      commentCount: Number(r.commentCount || 0),
+    }));
+  } catch (error) {
+    console.warn("[Database] getPostsByAuthor 쿼리 실패:", error);
+    const fallback = await db.select().from(posts).where(eq(posts.authorId, authorId)).orderBy(desc(posts.createdAt));
+    return fallback.map(p => ({ post: p, authorName: null, likeCount: 0, commentCount: 0 }));
+  }
 }
 
 // ─── 댓글(Comments) 관련 함수 ───────────────────────────────────────────────────
@@ -381,16 +404,40 @@ export async function toggleBookmark(userId: number, postId: number) {
 export async function getBookmarkedPosts(userId: number) {
   const db = await getDb();
   if (!db) return [];
-  return db
-    .select({
-      post: posts,
-      authorName: users.name,
-    })
-    .from(bookmarks)
-    .innerJoin(posts, eq(bookmarks.postId, posts.id))
-    .leftJoin(users, eq(posts.authorId, users.id))
-    .where(eq(bookmarks.userId, userId))
-    .orderBy(desc(bookmarks.createdAt));
+  
+  try {
+    const result = await db
+      .select({
+        post: posts,
+        authorName: users.name,
+        likeCount: sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`,
+        commentCount: sql<number>`(SELECT count(*)::int FROM comments WHERE comments."postId" = posts.id)`,
+      })
+      .from(bookmarks)
+      .innerJoin(posts, eq(bookmarks.postId, posts.id))
+      .leftJoin(users, eq(posts.authorId, users.id))
+      .where(eq(bookmarks.userId, userId))
+      .orderBy(desc(bookmarks.createdAt));
+      
+    return result.map(r => ({
+      ...r,
+      likeCount: Number(r.likeCount || 0),
+      commentCount: Number(r.commentCount || 0),
+    }));
+  } catch (error) {
+    console.warn("[Database] getBookmarkedPosts 쿼리 실패:", error);
+    try {
+      const fallback = await db
+        .select({ post: posts, authorName: users.name })
+        .from(bookmarks)
+        .innerJoin(posts, eq(bookmarks.postId, posts.id))
+        .leftJoin(users, eq(posts.authorId, users.id))
+        .where(eq(bookmarks.userId, userId));
+      return fallback.map(r => ({ ...r, likeCount: 0, commentCount: 0 }));
+    } catch (e) {
+      return [];
+    }
+  }
 }
 
 // ─── 모집 신청(Applications) 관련 함수 ──────────────────────────────────────────
@@ -466,61 +513,65 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
   const db = await getDb();
   if (!db) return [];
 
-  // 사용자 프로필 키워드 조회
-  const profile = await getProfileByUserId(userId);
-  if (!profile?.keywords) {
-    // 설정된 키워드가 없으면 일반 최신 모집 게시글 반환
-    return db
-      .select({ post: posts, authorName: users.name })
-      .from(posts)
-      .leftJoin(users, eq(posts.authorId, users.id))
-      .where(eq(posts.status, "모집중"))
-      .orderBy(desc(posts.createdAt))
-      .limit(limit);
-  }
-
-  let userKeywords: string[] = [];
   try {
-    userKeywords = JSON.parse(profile.keywords);
-  } catch {
-    userKeywords = [];
-  }
-
-  if (userKeywords.length === 0) {
-    return db
-      .select({ post: posts, authorName: users.name })
+    // 사용자 프로필 키워드 조회
+    const profile = await getProfileByUserId(userId);
+    
+    // 기본 쿼리 베이스 (좋아요/댓글 수 포함)
+    const baseQuery = db
+      .select({
+        post: posts,
+        authorName: users.name,
+        likeCount: sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`,
+        commentCount: sql<number>`(SELECT count(*)::int FROM comments WHERE comments."postId" = posts.id)`,
+      })
       .from(posts)
       .leftJoin(users, eq(posts.authorId, users.id))
-      .where(eq(posts.status, "모집중"))
+      .where(eq(posts.status, "모집중"));
+
+    if (!profile?.keywords) {
+      const result = await baseQuery.orderBy(desc(posts.createdAt)).limit(limit);
+      return result.map(r => ({ ...r, likeCount: Number(r.likeCount || 0), commentCount: Number(r.commentCount || 0) }));
+    }
+
+    let userKeywords: string[] = [];
+    try { userKeywords = JSON.parse(profile.keywords); } catch { userKeywords = []; }
+
+    if (userKeywords.length === 0) {
+      const result = await baseQuery.orderBy(desc(posts.createdAt)).limit(limit);
+      return result.map(r => ({ ...r, likeCount: Number(r.likeCount || 0), commentCount: Number(r.commentCount || 0) }));
+    }
+
+    // 키워드 매칭
+    const keywordConditions = userKeywords.map((kw) => like(posts.keywords, `%${kw}%`));
+    const allPosts = await baseQuery
+      .where(and(eq(posts.status, "모집중"), or(...keywordConditions)))
       .orderBy(desc(posts.createdAt))
-      .limit(limit);
+      .limit(limit * 3);
+
+    // 매칭 점수 계산
+    const scored = allPosts.map((row) => {
+      let score = 0;
+      try {
+        const postKws: string[] = JSON.parse(row.post.keywords ?? "[]");
+        for (const uk of userKeywords) {
+          if (postKws.some((pk) => pk.toLowerCase().includes(uk.toLowerCase()))) score++;
+        }
+      } catch { /* ignore */ }
+      return { 
+        ...row, 
+        likeCount: Number(row.likeCount || 0), 
+        commentCount: Number(row.commentCount || 0),
+        score 
+      };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, limit);
+  } catch (error) {
+    console.warn("[Database] getRecommendedPosts 에러:", error);
+    return [];
   }
-
-  // 키워드 매칭: 사용자의 각 키워드에 대해 LIKE 조건 생성
-  const keywordConditions = userKeywords.map((kw) => like(posts.keywords, `%${kw}%`));
-  const allPosts = await db
-    .select({ post: posts, authorName: users.name })
-    .from(posts)
-    .leftJoin(users, eq(posts.authorId, users.id))
-    .where(and(eq(posts.status, "모집중"), or(...keywordConditions)))
-    .orderBy(desc(posts.createdAt))
-    .limit(limit * 3);
-
-  // 매칭 점수 계산 (사용자 키워드와 게시물 키워드가 얼마나 겹치는지)
-  const scored = allPosts.map((row) => {
-    let score = 0;
-    try {
-      const postKws: string[] = JSON.parse(row.post.keywords ?? "[]");
-      for (const uk of userKeywords) {
-        if (postKws.some((pk) => pk.toLowerCase().includes(uk.toLowerCase()))) score++;
-      }
-    } catch { /* ignore */ }
-    return { ...row, score };
-  });
-
-  // 점수가 높은 순으로 정렬하여 반환
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, limit);
 }
 
 // ─── 메시지(Messages) 관련 함수 ────────────────────────────────────────────────

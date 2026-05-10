@@ -68,60 +68,62 @@ export default function MyPage() {
   const validApplications = myApplications?.filter((a) => a.post) ?? [];
   const pendingCount = validApplications.filter((a) => a.application.status === "대기중").length;
 
-  const renderPostCard = (post: any, showStats = false) => {
+  const renderPostCard = (data: any, showStats = false) => {
+    // 중첩된 구조(data.post)와 평면 구조(data) 모두 대응 가능하도록 처리
+    const post = data.post || data;
+    const authorName = data.authorName || "익명";
+    const likeCount = Number(data.likeCount || 0);
+    const commentCount = Number(data.commentCount || 0);
+    const viewCount = Number(post.viewCount || 0);
+
     const deadlineDate = post.deadline ? new Date(post.deadline) : null;
     const isExpired = deadlineDate ? deadlineDate < new Date() : false;
     const displayStatus = isExpired ? "마감" : post.status;
-    let parsedKeywords: string[] = [];
-    try { parsedKeywords = JSON.parse(post.keywords ?? "[]"); } catch { /* ignore */ }
-
+    
     return (
       <Link key={post.id} href={`/post/${post.id}`} className="block no-underline group">
         <div className="bg-card rounded-2xl border border-border p-5 hover:shadow-md hover:border-primary/30 transition-all">
           <div className="flex gap-4">
             {post.imageUrl && (
               <div className="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0 border border-border">
-                <img src={post.imageUrl} className="w-full h-full object-cover" />
+                <img src={post.imageUrl} className="w-full h-full object-cover" alt={post.title} />
               </div>
             )}
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-2">
-                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${CATEGORY_STYLES[post.category]}`}>
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${CATEGORY_STYLES[post.category] || "bg-gray-100 text-gray-600"}`}>
                   {post.category}
                 </span>
-                <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${displayStatus === "모집중" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${displayStatus === "모집중" ? "bg-green-50 text-green-700 border-green-200" : "bg-gray-50 text-gray-500 border-gray-200"}`}>
                   {displayStatus}
                 </span>
               </div>
-              <h3 className="font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1">
+              <h3 className="font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1 mb-1">
                 {post.title}
               </h3>
-              <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
+              <div className="flex items-center gap-3 mt-2 text-[11px] text-muted-foreground font-medium">
                 <span className="flex items-center gap-1">
-                  <Users className="w-3 h-3" />
-                  {post.capacity}명
+                  <Users className="w-3.5 h-3.5" />
+                  {authorName}
                 </span>
-                {deadlineDate && (
-                  <span className="flex items-center gap-1">
-                    <Calendar className="w-3 h-3" />
-                    {deadlineDate.toLocaleDateString("ko-KR")}
-                  </span>
-                )}
+                <span className="mx-1 opacity-20">|</span>
+                <span className="flex items-center gap-1">
+                  <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-500" />
+                  {likeCount}
+                </span>
                 {showStats && (
                   <>
-                    <span className="flex items-center gap-1 text-pink-500">
-                      <Heart className="w-3 h-3 fill-current" />
-                      {(post as any).likeCount ?? 0}
-                    </span>
                     <span className="flex items-center gap-1">
-                      <Eye className="w-3 h-3" />
-                      {post.viewCount}
+                      <Eye className="w-3.5 h-3.5" />
+                      {viewCount}
                     </span>
                   </>
                 )}
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-muted-foreground flex-shrink-0 group-hover:text-primary transition-colors mt-1" />
+            <div className="flex items-center justify-center w-8 h-8 rounded-full bg-muted/50 group-hover:bg-primary/10 transition-colors self-center">
+              <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />
+            </div>
           </div>
         </div>
       </Link>
