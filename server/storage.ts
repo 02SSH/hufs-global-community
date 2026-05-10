@@ -1,99 +1,49 @@
+import { v2 as cloudinary } from 'cloudinary';
 import { ENV } from './_core/env';
 
-type StorageConfig = { baseUrl: string; apiKey: string };
-
-function getStorageConfig(): StorageConfig {
-  const baseUrl = ENV.forgeApiUrl;
-  const apiKey = ENV.forgeApiKey;
-
-  if (!baseUrl || !apiKey) {
-    throw new Error(
-      "Storage proxy credentials missing: set BUILT_IN_FORGE_API_URL and BUILT_IN_FORGE_API_KEY"
-    );
-  }
-
-  return { baseUrl: baseUrl.replace(/\/+$/, ""), apiKey };
-}
-
-function buildUploadUrl(baseUrl: string, relKey: string): URL {
-  const url = new URL("v1/storage/upload", ensureTrailingSlash(baseUrl));
-  url.searchParams.set("path", normalizeKey(relKey));
-  return url;
-}
-
-async function buildDownloadUrl(
-  baseUrl: string,
-  relKey: string,
-  apiKey: string
-): Promise<string> {
-  const downloadApiUrl = new URL(
-    "v1/storage/downloadUrl",
-    ensureTrailingSlash(baseUrl)
-  );
-  downloadApiUrl.searchParams.set("path", normalizeKey(relKey));
-  const response = await fetch(downloadApiUrl, {
-    method: "GET",
-    headers: buildAuthHeaders(apiKey),
-  });
-  return (await response.json()).url;
-}
-
-function ensureTrailingSlash(value: string): string {
-  return value.endsWith("/") ? value : `${value}/`;
-}
-
-function normalizeKey(relKey: string): string {
-  return relKey.replace(/^\/+/, "");
-}
-
-function toFormData(
-  data: Buffer | Uint8Array | string,
-  contentType: string,
-  fileName: string
-): FormData {
-  const blob =
-    typeof data === "string"
-      ? new Blob([data], { type: contentType })
-      : new Blob([data as any], { type: contentType });
-  const form = new FormData();
-  form.append("file", blob, fileName || "file");
-  return form;
-}
-
-function buildAuthHeaders(apiKey: string): HeadersInit {
-  return { Authorization: `Bearer ${apiKey}` };
-}
+// Cloudinary 설정
+cloudinary.config({
+  cloud_name: ENV.cloudinaryCloudName,
+  api_key: ENV.cloudinaryApiKey,
+  api_secret: ENV.cloudinaryApiSecret,
+});
 
 export async function storagePut(
   relKey: string,
   data: Buffer | Uint8Array | string,
   contentType = "application/octet-stream"
 ): Promise<{ key: string; url: string }> {
-  const { baseUrl, apiKey } = getStorageConfig();
-  const key = normalizeKey(relKey);
-  const uploadUrl = buildUploadUrl(baseUrl, key);
-  const formData = toFormData(data, contentType, key.split("/").pop() ?? key);
-  const response = await fetch(uploadUrl, {
-    method: "POST",
-    headers: buildAuthHeaders(apiKey),
-    body: formData,
-  });
+  try {
+    // Buffer 또는 Base64 데이터를 Cloudinary에 업로드
+    let uploadContent: string;
+    if (typeof data === 'string') {
+      uploadContent = data; // 이미 base64일 경우
+    } else {
+      const base64 = Buffer.from(data).toString('base64');
+      uploadContent = `data:${contentType};base64,${base64}`;
+    }
 
-  if (!response.ok) {
-    const message = await response.text().catch(() => response.statusText);
-    throw new Error(
-      `Storage upload failed (${response.status} ${response.statusText}): ${message}`
-    );
+    const result = await cloudinary.uploader.upload(uploadContent, {
+      folder: 'hufsquare',
+      public_id: relKey.replace(/\//g, '_').split('.')[0], // 경로 구조를 ID로 변환
+      resource_type: 'auto',
+    });
+
+    return { 
+      key: result.public_id, 
+      url: result.secure_url 
+    };
+  } catch (error) {
+    console.error("[Storage] Cloudinary 업로드 실패:", error);
+    throw new Error("이미지 저장소 연결에 실패했습니다. 환경 변수를 확인해주세요.");
   }
-  const url = (await response.json()).url;
-  return { key, url };
 }
 
 export async function storageGet(relKey: string): Promise<{ key: string; url: string; }> {
-  const { baseUrl, apiKey } = getStorageConfig();
-  const key = normalizeKey(relKey);
+  // Cloudinary는 URL이 고정적이므로 단순 반환 (또는 SDK 사용 가능)
+  // 실제로는 DB에 저장된 URL을 직접 쓰는 경우가 많지만 인터페이스 유지를 위해 남겨둡니다.
   return {
-    key,
-    url: await buildDownloadUrl(baseUrl, key, apiKey),
+    key: relKey,
+    url: cloudinary.url(relKey, { secure: true }),
   };
 }
