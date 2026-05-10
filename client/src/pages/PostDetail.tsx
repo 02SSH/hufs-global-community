@@ -502,7 +502,7 @@ export default function PostDetail() {
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent className="rounded-3xl">
-          <AlertDialogHeader><AlertDialogTitle className="text-xl font-black">정말 삭제하시겠습니까?</AlertDialogTitle><AlertDialogDescription className="font-medium text-base">삭제된 글과 모든 신청 내역은 다시 되돌릴 수 없습니다. 신중하게 선택해주세요!</DialogDescription></AlertDialogHeader>
+          <AlertDialogHeader><AlertDialogTitle className="text-xl font-black">정말 삭제하시겠습니까?</AlertDialogTitle><AlertDialogDescription className="font-medium text-base">삭제된 글과 모든 신청 내역은 다시 되돌릴 수 없습니다. 신중하게 선택해주세요!</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="rounded-xl font-bold">취소</AlertDialogCancel>
             <AlertDialogAction onClick={() => deleteMutation.mutate({ id: post.id })} className="bg-destructive hover:bg-destructive/90 rounded-xl font-black px-8">삭제하겠습니다</AlertDialogAction>
