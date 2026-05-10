@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Link, useLocation } from "wouter";
-import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert, MessageSquare } from "lucide-react";
+import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert, MessageSquare, Search} from "lucide-react";
 
 // * [네비게이션 바 컴포넌트]
 // * 화면 상단에 항상 고정되어 서비스 로고, 새 글 쓰기, 사용자 메뉴 등을 제공합니다.
@@ -36,6 +36,12 @@ export default function Navbar() {
 
           {/* 2. 우측 액션 섹션 (로그인 여부에 따라 다르게 표시) */}
           <div className="flex items-center gap-2">
+            {/* Search Button - 메인 페이지 돋보기 버튼 */}
+            <Link href="/board">
+              <Button size="icon" variant="ghost" className="rounded-full">
+                <Search className="w-5 h-5" />
+              </Button>
+            </Link>
             {isAuthenticated ? (
               <>
                 {/* [글 쓰기 버튼] */}
