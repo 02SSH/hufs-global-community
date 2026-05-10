@@ -170,9 +170,15 @@ export const appRouter = router({
       .query(async ({ ctx, input }) => {
         const result = await getPostById(input.id, ctx.user?.id);
         if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "게시글을 찾을 수 없습니다." });
-        // 조회수 증가
-        await incrementViewCount(input.id);
         return result;
+      }),
+
+    // 조회수 증가 (상세 페이지 진입 시에만 별도 호출)
+    incrementView: publicProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => {
+        await incrementViewCount(input.id);
+        return { success: true };
       }),
 
     // 게시글 작성

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import Layout from "@/components/Layout";
@@ -62,6 +62,15 @@ export default function PostDetail() {
 
   // Queries
   const { data, isLoading, error } = trpc.post.get.useQuery({ id: postId }, { enabled: !!postId });
+  
+  // 조회수 증가 (마운트 시 1회 호출)
+  const incrementViewMutation = trpc.post.incrementView.useMutation();
+  useEffect(() => {
+    if (postId) {
+      incrementViewMutation.mutate({ id: postId });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [postId]);
   
   const { data: myApplication } = trpc.application.checkMyApplication.useQuery(
     { postId },
