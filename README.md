@@ -299,8 +299,4 @@ pnpm run test       # Vitest 기반 통합 테스트 실행
 - [ ] **SMTP 자격증명 설정 확인**
 - [ ] **client copy/ 폴더 삭제 및 정리**
 
----
 
-## 📄 라이선스
-
-이 프로젝트는 **MIT License**를 따릅니다.
