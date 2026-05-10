@@ -292,7 +292,7 @@ export async function deletePost(id: number) {
 export async function incrementViewCount(id: number) {
   const db = await getDb();
   if (!db) return;
-  await db.update(posts).set({ viewCount: sql`${posts.viewCount} + 1` }).where(eq(posts.id, id));
+  await db.update(posts).set({ viewCount: sql`COALESCE(${posts.viewCount}, 0) + 1` }).where(eq(posts.id, id));
 }
 
 // * 특정 작성자가 쓴 게시글 목록을 조회하는 함수

@@ -67,7 +67,15 @@ export default function PostDetail() {
   const incrementViewMutation = trpc.post.incrementView.useMutation();
   useEffect(() => {
     if (postId) {
-      incrementViewMutation.mutate({ id: postId });
+      incrementViewMutation.mutate(
+        { id: postId },
+        {
+          onSuccess: () => {
+            // 조회수 반영을 위해 데이터 갱신
+            utils.post.get.invalidate({ id: postId });
+          },
+        }
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [postId]);

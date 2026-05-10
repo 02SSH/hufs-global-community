@@ -81,25 +81,31 @@ export default function PostForm() {
       return;
     }
 
-    setIsUploading(true);
-    try {
-      const reader = new FileReader();
-      reader.onloadend = async () => {
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      setIsUploading(true);
+      try {
         const base64 = reader.result as string;
         const res = await uploadMutation.mutateAsync({
-          base64Data: base64,
-          fileName: file.name,
-          contentType: file.type,
+          data: base64,
+          name: file.name,
+          type: file.type,
         });
-        setImageUrl(res.url);
-        toast.success("이미지가 업로드되었습니다.");
-      };
-      reader.readAsDataURL(file);
-    } catch (err) {
-      toast.error("이미지 업로드에 실패했습니다.");
-    } finally {
-      setIsUploading(false);
-    }
+        
+        if (res?.url) {
+          setImageUrl(res.url);
+          toast.success("이미지가 업로드되었습니다.");
+        } else {
+          throw new Error("서버로부터 이미지 URL을 받지 못했습니다.");
+        }
+      } catch (err: any) {
+        console.error("이미지 업로드 에러:", err);
+        toast.error(err.message || "이미지 업로드에 실패했습니다.");
+      } finally {
+        setIsUploading(false);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   // --- 뮤테이션 ---
