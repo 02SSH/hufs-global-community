@@ -52,8 +52,10 @@ export default function PostForm() {
     { enabled: isEdit && !!postId }
   );
 
+  const isInitialized = useRef(false);
+
   useEffect(() => {
-    if (existingPost) {
+    if (existingPost && !isInitialized.current) {
       const { post } = existingPost;
       setCategory(post.category);
       setTitle(post.title);
@@ -66,6 +68,7 @@ export default function PostForm() {
         setDeadline(d.toISOString().split("T")[0]);
       }
       try { setKeywords(JSON.parse(post.keywords ?? "[]")); } catch { /* ignore */ }
+      isInitialized.current = true;
     }
   }, [existingPost]);
 
