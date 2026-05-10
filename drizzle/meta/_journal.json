@@ -29,6 +29,13 @@
       "when": 1778328729012,
       "tag": "0003_spotty_pretty_boy",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1778394662827,
+      "tag": "0004_community_features",
+      "breakpoints": true
     }
   ]
 }
