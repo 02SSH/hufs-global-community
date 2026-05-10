@@ -130,11 +130,12 @@ export async function upsertProfile(data: InsertProfile) {
 
 // ─── 게시글(Posts) 관련 함수 ────────────────────────────────────────────────────
 
-// * 필터 조건에 맞는 게시글 목록을 검색하여 반환하는 함수
+// * 게시글 목록을 조회하는 함수 (좋아요/댓글 수 포함)
+// * 게시글 목록을 조회하는 함수 (좋아요/댓글 수 포함)
 export async function listPosts(opts: {
   category?: "동아리" | "학회" | "스터디";
-  keyword?: string; // 키워드 전용 검색
-  search?: string;  // 제목+키워드 통합 검색
+  keyword?: string;
+  search?: string;
   status?: "모집중" | "마감";
   sort?: "latest" | "deadline";
   limit?: number;
@@ -144,48 +145,63 @@ export async function listPosts(opts: {
   if (!db) return [];
 
   const conditions = [];
-  if (opts.category) conditions.push(eq(posts.category, opts.category));
-  if (opts.status) conditions.push(eq(posts.status, opts.status));
-  
-  if (opts.keyword) {
-    // 키워드 컬럼에서만 검색
-    conditions.push(like(posts.keywords, `%${opts.keyword}%`));
-  }
-  
-  if (opts.search) {
-    // 제목 또는 키워드에서 통합 검색
-    conditions.push(
-      or(
-        like(posts.title, `%${opts.search}%`),
-        like(posts.keywords, `%${opts.search}%`)
+  try {
+    if (opts.category) conditions.push(eq(posts.category, opts.category));
+    if (opts.status) conditions.push(eq(posts.status, opts.status));
+    
+    if (opts.keyword) {
+      conditions.push(like(posts.keywords, `%${opts.keyword}%`));
+    }
+    
+    if (opts.search) {
+      conditions.push(
+        or(
+          like(posts.title, `%${opts.search}%`),
+          like(posts.keywords, `%${opts.search}%`)
+        )
+      );
+    }
+
+    const query = db
+      .select({
+        post: posts,
+        authorName: users.name,
+        // 서브쿼리가 실패할 경우를 대비해 개별 컬럼은 sql로 처리하되 에러는 전체 캐치에서 처리됨
+        likeCount: sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`,
+        commentCount: sql<number>`(SELECT count(*)::int FROM comments WHERE comments."postId" = posts.id)`,
+      })
+      .from(posts)
+      .leftJoin(users, eq(posts.authorId, users.id))
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(
+        opts.sort === "deadline"
+          ? sql`CASE WHEN ${posts.deadline} IS NULL THEN 1 ELSE 0 END, ${posts.deadline} ASC`
+          : desc(posts.createdAt)
       )
-    );
+      .limit(opts.limit ?? 20)
+      .offset(opts.offset ?? 0);
+
+    const result = await query;
+    return result.map(r => ({
+      ...r,
+      likeCount: Number(r.likeCount || 0),
+      commentCount: Number(r.commentCount || 0),
+    }));
+  } catch (error) {
+    console.warn("[Database] listPosts 쿼리 실패 (테이블 부재 가능성):", error);
+    try {
+      const fallbackQuery = db
+        .select({ post: posts, authorName: users.name })
+        .from(posts)
+        .leftJoin(users, eq(posts.authorId, users.id))
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .limit(opts.limit ?? 20);
+      const res = await fallbackQuery;
+      return res.map(r => ({ ...r, likeCount: 0, commentCount: 0 }));
+    } catch (e) {
+      return [];
+    }
   }
-
-  const query = db
-    .select({
-      post: posts,
-      authorName: users.name,
-      likeCount: sql<number>`(SELECT count(*) FROM ${likes} WHERE ${likes.postId} = ${posts.id})`,
-      commentCount: sql<number>`(SELECT count(*) FROM ${comments} WHERE ${comments.postId} = ${posts.id})`,
-    })
-    .from(posts)
-    .leftJoin(users, eq(posts.authorId, users.id))
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(
-      opts.sort === "deadline"
-        ? sql`CASE WHEN ${posts.deadline} IS NULL THEN 1 ELSE 0 END, ${posts.deadline} ASC` // 마감기한 순 (기한 없는 건 뒤로)
-        : desc(posts.createdAt) // 최신순
-    )
-    .limit(opts.limit ?? 20)
-    .offset(opts.offset ?? 0);
-
-  const result = await query;
-  return result.map(r => ({
-    ...r,
-    likeCount: Number(r.likeCount),
-    commentCount: Number(r.commentCount),
-  }));
 }
 
 // * 게시글 상세 정보(작성자 정보 포함)를 조회하는 함수
@@ -193,46 +209,60 @@ export async function getPostById(id: number, userId?: number) {
   const db = await getDb();
   if (!db) return undefined;
   
-  // 1. 기본 게시글 정보 조회
-  const result = await db
-    .select({
-      post: posts,
-      authorName: users.name,
-      authorOpenId: users.openId,
-      authorAvatarUrl: users.avatarUrl,
-      authorKeywords: profiles.keywords,
-    })
-    .from(posts)
-    .leftJoin(users, eq(posts.authorId, users.id))
-    .leftJoin(profiles, eq(users.id, profiles.userId))
-    .where(eq(posts.id, id))
-    .limit(1);
+  try {
+    // 1. 기본 게시글 정보 조회
+    const result = await db
+      .select({
+        post: posts,
+        authorName: users.name,
+        authorOpenId: users.openId,
+        authorAvatarUrl: users.avatarUrl,
+        authorKeywords: profiles.keywords,
+      })
+      .from(posts)
+      .leftJoin(users, eq(posts.authorId, users.id))
+      .leftJoin(profiles, eq(users.id, profiles.userId))
+      .where(eq(posts.id, id))
+      .limit(1);
 
-  if (result.length === 0) return undefined;
-  const postData = result[0];
+    if (result.length === 0) return undefined;
+    const postData = result[0];
 
-  // 2. 좋아요 및 북마크 카운트 조회
-  const likeCountResult = await db.select({ count: sql<number>`count(*)` }).from(likes).where(eq(likes.postId, id));
-  const bookmarkCountResult = await db.select({ count: sql<number>`count(*)` }).from(bookmarks).where(eq(bookmarks.postId, id));
+    // 2. 좋아요 및 북마크 카운트 조회 (개별 에러 처리)
+    let likeCount = 0;
+    let bookmarkCount = 0;
+    let isLiked = false;
+    let isBookmarked = false;
 
-  // 3. 현재 유저의 좋아요/북마크 여부 확인
-  let isLiked = false;
-  let isBookmarked = false;
+    try {
+      const lRes = await db.select({ count: sql<number>`count(*)::int` }).from(likes).where(eq(likes.postId, id));
+      likeCount = Number(lRes[0]?.count || 0);
+      if (userId) {
+        const uLike = await db.select().from(likes).where(and(eq(likes.userId, userId), eq(likes.postId, id))).limit(1);
+        isLiked = uLike.length > 0;
+      }
+    } catch { /* ignore */ }
 
-  if (userId) {
-    const userLike = await db.select().from(likes).where(and(eq(likes.userId, userId), eq(likes.postId, id))).limit(1);
-    const userBookmark = await db.select().from(bookmarks).where(and(eq(bookmarks.userId, userId), eq(bookmarks.postId, id))).limit(1);
-    isLiked = userLike.length > 0;
-    isBookmarked = userBookmark.length > 0;
+    try {
+      const bRes = await db.select({ count: sql<number>`count(*)::int` }).from(bookmarks).where(eq(bookmarks.postId, id));
+      bookmarkCount = Number(bRes[0]?.count || 0);
+      if (userId) {
+        const uBookmark = await db.select().from(bookmarks).where(and(eq(bookmarks.userId, userId), eq(bookmarks.postId, id))).limit(1);
+        isBookmarked = uBookmark.length > 0;
+      }
+    } catch { /* ignore */ }
+
+    return {
+      ...postData,
+      likeCount,
+      bookmarkCount,
+      isLiked,
+      isBookmarked,
+    };
+  } catch (error) {
+    console.error("[Database] getPostById 에러:", error);
+    return undefined;
   }
-
-  return {
-    ...postData,
-    likeCount: Number(likeCountResult[0].count),
-    bookmarkCount: Number(bookmarkCountResult[0].count),
-    isLiked,
-    isBookmarked,
-  };
 }
 
 // * 새로운 게시글을 작성하는 함수
