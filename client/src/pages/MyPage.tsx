@@ -129,15 +129,16 @@ export default function MyPage() {
           </div>
         </Link>
         
-        {/* 북마크 해제 버튼 (저장한 글 탭에서만 유용하지만 범용으로 추가) */}
+        {/* 북마크 해제 버튼 (저장한 글 탭에서만 표시) */}
         {activeTab === "bookmarks" && (
           <button
+            type="button"
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
               toggleBookmarkMutation.mutate({ postId: post.id });
             }}
-            className="absolute top-4 right-14 w-8 h-8 rounded-full bg-amber-50 text-amber-500 flex items-center justify-center border border-amber-100 hover:bg-amber-100 transition-colors z-10"
+            className="absolute top-3 right-12 w-9 h-9 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center border-2 border-white shadow-sm hover:bg-amber-200 hover:scale-110 transition-all z-[100] cursor-pointer"
             title="북마크 해제"
           >
             <Bookmark className="w-4 h-4 fill-current" />
