@@ -698,3 +698,32 @@ export async function markMessagesAsRead(userId: number, otherUserId: number) {
       )
     );
 }
+
+// * 메시지를 삭제하는 함수
+export async function deleteMessage(id: number, userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  await db.delete(messages).where(and(eq(messages.id, id), eq(messages.senderId, userId)));
+}
+
+// * 메시지를 수정하는 함수
+export async function updateMessage(id: number, userId: number, content: string) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  await db
+    .update(messages)
+    .set({ content })
+    .where(and(eq(messages.id, id), eq(messages.senderId, userId)));
+}
+
+// * 총 읽지 않은 메시지 수를 조회하는 함수
+export async function getTotalUnreadCount(userId: number) {
+  const db = await getDb();
+  if (!db) return 0;
+  const result = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(messages)
+    .where(and(eq(messages.receiverId, userId), eq(messages.isRead, 0)));
+  return Number(result[0]?.count || 0);
+}
+

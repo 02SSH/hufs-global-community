@@ -22,6 +22,9 @@ import {
   getMessages,
   getConversations,
   markMessagesAsRead,
+  deleteMessage,
+  updateMessage,
+  getTotalUnreadCount,
   getCommentsByPost,
   createComment,
   deleteComment,
@@ -415,6 +418,27 @@ export const appRouter = router({
       .input(z.object({ otherUserId: z.number() }))
       .mutation(async ({ ctx, input }) => {
         await markMessagesAsRead(ctx.user.id, input.otherUserId);
+        return { success: true };
+      }),
+      
+    // 총 읽지 않은 메시지 수 조회
+    totalUnreadCount: protectedProcedure.query(async ({ ctx }) => {
+      return getTotalUnreadCount(ctx.user.id);
+    }),
+
+    // 메시지 삭제
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        await deleteMessage(input.id, ctx.user.id);
+        return { success: true };
+      }),
+
+    // 메시지 수정
+    update: protectedProcedure
+      .input(z.object({ id: z.number(), content: z.string().min(1).max(1000) }))
+      .mutation(async ({ ctx, input }) => {
+        await updateMessage(input.id, ctx.user.id, input.content);
         return { success: true };
       }),
   }),

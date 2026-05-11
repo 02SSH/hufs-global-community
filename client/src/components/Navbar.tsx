@@ -11,6 +11,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Link, useLocation } from "wouter";
 import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert, MessageSquare } from "lucide-react";
+import { trpc } from "@/lib/trpc";
 
 // * [네비게이션 바 컴포넌트]
 // * 화면 상단에 항상 고정되어 서비스 로고, 새 글 쓰기, 사용자 메뉴 등을 제공합니다.
@@ -18,6 +19,11 @@ export default function Navbar() {
   // 인증 정보 및 로그아웃 함수 가져오기
   const { user, isAuthenticated, logout } = useAuth();
   const [location] = useLocation();
+
+  const { data: unreadCount } = trpc.message.totalUnreadCount.useQuery(undefined, {
+    enabled: isAuthenticated,
+    refetchInterval: 15000,
+  });
 
   return (
     <header className="sticky top-0 z-50 bg-card/90 backdrop-blur-md">
@@ -50,7 +56,11 @@ export default function Navbar() {
                 <Link href="/messages">
                   <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-primary relative">
                     <MessageSquare className="w-5 h-5" />
-                    <span className="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full border-2 border-card" />
+                    {unreadCount && unreadCount > 0 ? (
+                      <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-primary text-white text-[10px] font-bold rounded-full flex items-center justify-center border-2 border-card px-1">
+                        {unreadCount > 99 ? "99+" : unreadCount}
+                      </span>
+                    ) : null}
                   </Button>
                 </Link>
 
