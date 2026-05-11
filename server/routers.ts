@@ -22,6 +22,9 @@ import {
   getMessages,
   getConversations,
   markMessagesAsRead,
+  deleteMessage,
+  updateMessage,
+  getTotalUnreadCount,
   getCommentsByPost,
   createComment,
   deleteComment,
@@ -46,8 +49,9 @@ const gradeEnum = z.enum(["1", "2", "3", "4", "대학원"]);
 const profileInput = z.object({
   department: z.string().max(100).optional(),
   grade: gradeEnum.optional(),
-  bio: z.string().max(500).optional(),
+  bio: z.string().max(200).optional(),
   keywords: z.array(z.string().max(30)).max(10).optional(),
+  avatarUrl: z.string().url().optional().or(z.literal("")).or(z.null()),
 });
 
 // 게시글 생성 시 입력 데이터 검증
@@ -59,6 +63,7 @@ const postCreateInput = z.object({
   deadline: z.string().optional(), // ISO 문자열 형태의 마감기한
   keywords: z.array(z.string().max(30)).max(10).optional(),
   meetingType: z.enum(["온라인", "오프라인", "온오프라인", "미정"]).optional(),
+  imageUrl: z.string().optional(),
 });
 
 // 게시글 수정 시 입력 데이터 검증 (생성 스키마 재활용)
@@ -141,6 +146,7 @@ export const appRouter = router({
           grade: input.grade ?? null,
           bio: input.bio ?? null,
           keywords: input.keywords ? JSON.stringify(input.keywords) : null,
+          avatarUrl: input.avatarUrl,
         });
       }),
   }),
@@ -170,9 +176,15 @@ export const appRouter = router({
       .query(async ({ ctx, input }) => {
         const result = await getPostById(input.id, ctx.user?.id);
         if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "게시글을 찾을 수 없습니다." });
-        // 조회수 증가
-        await incrementViewCount(input.id);
         return result;
+      }),
+
+    // 조회수 증가 (상세 페이지 진입 시에만 별도 호출)
+    incrementView: publicProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => {
+        await incrementViewCount(input.id);
+        return { success: true };
       }),
 
     // 게시글 작성
@@ -188,6 +200,7 @@ export const appRouter = router({
           deadline: input.deadline ? new Date(input.deadline) : null,
           keywords: input.keywords ? JSON.stringify(input.keywords) : null,
           meetingType: input.meetingType,
+          imageUrl: input.imageUrl,
         });
       }),
 
@@ -204,6 +217,7 @@ export const appRouter = router({
           ...input.data,
           deadline: input.data.deadline ? new Date(input.data.deadline) : undefined,
           keywords: input.data.keywords ? JSON.stringify(input.data.keywords) : undefined,
+          imageUrl: input.data.imageUrl,
         });
       }),
 
@@ -406,6 +420,27 @@ export const appRouter = router({
       .input(z.object({ otherUserId: z.number() }))
       .mutation(async ({ ctx, input }) => {
         await markMessagesAsRead(ctx.user.id, input.otherUserId);
+        return { success: true };
+      }),
+      
+    // 총 읽지 않은 메시지 수 조회
+    totalUnreadCount: protectedProcedure.query(async ({ ctx }) => {
+      return getTotalUnreadCount(ctx.user.id);
+    }),
+
+    // 메시지 삭제
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        await deleteMessage(input.id, ctx.user.id);
+        return { success: true };
+      }),
+
+    // 메시지 수정
+    update: protectedProcedure
+      .input(z.object({ id: z.number(), content: z.string().min(1).max(1000) }))
+      .mutation(async ({ ctx, input }) => {
+        await updateMessage(input.id, ctx.user.id, input.content);
         return { success: true };
       }),
   }),

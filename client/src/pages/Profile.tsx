@@ -8,17 +8,22 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { toast } from "sonner";
-import { Plus, X, User, Sparkles } from "lucide-react";
+import { Plus, X, User, Sparkles, Camera, Loader2 } from "lucide-react";
 
 type Grade = "1" | "2" | "3" | "4" | "대학원";
 
 const GRADES: Grade[] = ["1", "2", "3", "4", "대학원"];
 
 const DEPARTMENTS = [
-  "영어대학", "한국어교육학과", "중국어대학", "일본어대학", "영어통번역학부",
-  "Language & Diplomacy", "국제학부", "경영학부", "경제학부", "법학부",
-  "미디어커뮤니케이션학부", "컴퓨터공학부", "산업경영공학과", "생명공학과",
-  "환경학과", "기타",
+  "철학과", "사학과", "언어인지과학과",
+  "폴란드학과", "루마니아학과", "체코·슬로바키아학과", "헝가리학과", "세르비아·크로아티아학과", "그리스·불가리아학과", "중앙아시아학과", "아프리카학부", "우크라이나학과", "한국학과",
+  "Global Business & Technology학부", "국제금융학과",
+  "수학과", "통계학과", "전자물리학과", "환경학과", "생명공학과", "화학과",
+  "컴퓨터공학부", "정보통신공학과", "반도체전자공학부", "산업경영공학과", "바이오메디컬공학부",
+  "융합인재학부",
+  "디지털콘텐츠학부", "투어리즘 & 웰니스학부", "글로벌스포츠산업학부",
+  "AI데이터융합학부", "Finance & AI융합학부",
+  "기후변화융합학부", "자유전공학부(글로벌)"
 ];
 
 const KEYWORD_SUGGESTIONS = [
@@ -40,6 +45,8 @@ export default function Profile() {
   const [keywordInput, setKeywordInput] = useState("");
   const [deptInput, setDeptInput] = useState("");
   const [showDeptSuggestions, setShowDeptSuggestions] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
 
   const { data: profile, isLoading } = trpc.profile.get.useQuery(undefined, {
     enabled: isAuthenticated,
@@ -52,14 +59,30 @@ export default function Profile() {
       setBio(profile.bio ?? "");
       try { setKeywords(JSON.parse(profile.keywords ?? "[]")); } catch { /* ignore */ }
     }
-  }, [profile]);
+    if (user?.avatarUrl) {
+      setAvatarUrl(user.avatarUrl);
+    }
+  }, [profile, user]);
 
   const upsertMutation = trpc.profile.upsert.useMutation({
     onSuccess: () => {
       toast.success("프로필이 저장되었습니다!");
       utils.profile.get.invalidate();
+      utils.auth.me.invalidate();
     },
     onError: (err) => toast.error(err.message || "저장에 실패했습니다."),
+  });
+
+  const uploadMutation = trpc.upload.image.useMutation({
+    onSuccess: (data) => {
+      setAvatarUrl(data.url);
+      setIsUploading(false);
+      toast.success("이미지가 업로드되었습니다.");
+    },
+    onError: (err) => {
+      setIsUploading(false);
+      toast.error(err.message || "이미지 업로드에 실패했습니다.");
+    },
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -69,7 +92,30 @@ export default function Profile() {
       grade: grade || undefined,
       bio: bio || undefined,
       keywords,
+      avatarUrl,
     });
+  };
+
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("이미지 크기는 5MB 이하여야 합니다.");
+      return;
+    }
+
+    setIsUploading(true);
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64 = reader.result as string;
+      uploadMutation.mutate({
+        data: base64,
+        name: file.name,
+        type: file.type,
+      });
+    };
+    reader.readAsDataURL(file);
   };
 
   const addKeyword = (kw: string) => {
@@ -101,11 +147,23 @@ export default function Profile() {
       <div className="container py-8">
         <div className="max-w-xl mx-auto">
           {/* Header */}
-          <div className="flex items-center gap-3 mb-8">
-            <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center">
-              <User className="w-6 h-6 text-primary" />
+          <div className="flex flex-col items-center mb-8">
+            <div className="relative group mb-4">
+              <div className="w-24 h-24 rounded-full bg-muted border-2 border-border overflow-hidden flex items-center justify-center">
+                {isUploading ? (
+                  <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+                ) : avatarUrl ? (
+                  <img src={avatarUrl} className="w-full h-full object-cover" alt="프로필 사진" />
+                ) : (
+                  <User className="w-12 h-12 text-muted-foreground" />
+                )}
+              </div>
+              <label className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center cursor-pointer shadow-lg hover:bg-primary/90 transition-colors">
+                <Camera className="w-4 h-4" />
+                <input type="file" className="hidden" accept="image/*" onChange={handleImageChange} disabled={isUploading} />
+              </label>
             </div>
-            <div>
+            <div className="text-center">
               <h1 className="text-3xl font-black text-foreground">프로필 설정</h1>
               <p className="text-muted-foreground font-light text-sm">
                 {user?.name}님의 프로필을 작성하면 맞춤 추천을 받을 수 있어요
@@ -131,32 +189,53 @@ export default function Profile() {
               {/* Department */}
               <div className="space-y-2 relative">
                 <Label htmlFor="department" className="font-semibold">학과/전공</Label>
-                <Input
-                  id="department"
-                  value={department || deptInput}
-                  onChange={(e) => {
-                    setDeptInput(e.target.value);
-                    setDepartment(e.target.value);
-                    setShowDeptSuggestions(true);
-                  }}
-                  onFocus={() => setShowDeptSuggestions(true)}
-                  onBlur={() => setTimeout(() => setShowDeptSuggestions(false), 200)}
-                  placeholder="학과를 입력하거나 선택하세요"
-                />
-                {showDeptSuggestions && filteredDepts.length > 0 && (
-                  <div className="absolute z-10 top-full left-0 right-0 mt-1 bg-card border border-border rounded-xl shadow-lg max-h-48 overflow-y-auto">
-                    {filteredDepts.map((d) => (
-                      <button
-                        key={d}
-                        type="button"
-                        className="w-full text-left px-4 py-2.5 text-sm hover:bg-muted transition-colors first:rounded-t-xl last:rounded-b-xl"
-                        onClick={() => { setDepartment(d); setDeptInput(d); setShowDeptSuggestions(false); }}
-                      >
-                        {d}
-                      </button>
-                    ))}
+                <div 
+                  className={`flex items-center justify-between w-full h-12 px-4 rounded-xl border border-input bg-card text-sm cursor-pointer hover:border-primary/50 transition-all ${!department ? "text-muted-foreground" : "text-foreground"}`}
+                  onClick={() => setShowDeptSuggestions(!showDeptSuggestions)}
+                >
+                  {department || "학과를 선택하세요"}
+                  <div className={`transition-transform duration-200 ${showDeptSuggestions ? "rotate-180" : ""}`}>
+                    <Plus className="w-4 h-4" />
+                  </div>
+                </div>
+                
+                {showDeptSuggestions && (
+                  <div className="absolute z-50 top-full left-0 right-0 mt-2 bg-card border border-border rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+                    <div className="p-2 border-b border-border bg-muted/30">
+                      <Input
+                        placeholder="학과 검색..."
+                        value={deptInput}
+                        onChange={(e) => setDeptInput(e.target.value)}
+                        className="h-9 text-xs"
+                        autoFocus
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    </div>
+                    <div className="max-h-60 overflow-y-auto">
+                      {DEPARTMENTS.filter(d => d.includes(deptInput)).map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          className={`w-full text-left px-4 py-3 text-sm hover:bg-muted transition-colors ${department === d ? "bg-primary/5 text-primary font-bold" : "text-foreground"}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDepartment(d);
+                            setShowDeptSuggestions(false);
+                            setDeptInput("");
+                          }}
+                        >
+                          {d}
+                        </button>
+                      ))}
+                      {DEPARTMENTS.filter(d => d.includes(deptInput)).length === 0 && (
+                        <div className="px-4 py-8 text-center text-xs text-muted-foreground">
+                          검색 결과가 없습니다.
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
+                <p className="text-[10px] text-muted-foreground px-1">한국외대 글로벌캠퍼스 학과만 선택 가능합니다</p>
               </div>
 
               {/* Grade */}
@@ -188,13 +267,22 @@ export default function Profile() {
                 <Textarea
                   id="bio"
                   value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  placeholder="간단한 자기소개를 작성해주세요"
-                  maxLength={500}
+                  onChange={(e) => {
+                    if (e.target.value.length <= 200) {
+                      setBio(e.target.value);
+                    }
+                  }}
+                  placeholder="간단한 자기소개를 작성해주세요 (최대 200자)"
+                  maxLength={200}
                   rows={4}
-                  className="resize-none"
+                  className="resize-none rounded-xl focus:ring-primary/20"
                 />
-                <p className="text-xs text-muted-foreground text-right">{bio.length}/500</p>
+                <div className="flex justify-between items-center px-1">
+                  <p className="text-[10px] text-muted-foreground">나를 잘 나타내는 소개를 적어주세요</p>
+                  <p className={`text-xs font-medium ${bio.length >= 200 ? "text-destructive" : "text-muted-foreground"}`}>
+                    {bio.length}/200
+                  </p>
+                </div>
               </div>
 
               {/* Keywords */}

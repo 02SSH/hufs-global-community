@@ -54,6 +54,29 @@ export default function MyPage() {
     enabled: isAuthenticated,
   });
 
+  const utils = trpc.useUtils();
+  const toggleBookmarkMutation = trpc.post.toggleBookmark.useMutation({
+    onMutate: () => {
+      const toastId = toast.loading("처리 중...");
+      return { toastId };
+    },
+    onSuccess: (data, variables, context) => {
+      toast.dismiss(context?.toastId);
+      utils.post.myBookmarks.invalidate();
+      utils.post.get.invalidate({ id: variables.postId });
+      utils.post.list.invalidate();
+      if (data.bookmarked) {
+        toast.success("북마크에 추가되었습니다.");
+      } else {
+        toast.success("북마크가 해제되었습니다.");
+      }
+    },
+    onError: (err, variables, context) => {
+      toast.dismiss(context?.toastId);
+      toast.error(err.message || "오류가 발생했습니다.");
+    },
+  });
+
   if (!isAuthenticated) {
     return (
       <Layout>
@@ -81,52 +104,74 @@ export default function MyPage() {
     const displayStatus = isExpired ? "마감" : post.status;
     
     return (
-      <Link key={post.id} href={`/post/${post.id}`} className="block no-underline group">
-        <div className="bg-card rounded-2xl border border-border p-5 hover:shadow-md hover:border-primary/30 transition-all">
-          <div className="flex gap-4">
-            {post.imageUrl && (
-              <div className="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0 border border-border">
-                <img src={post.imageUrl} className="w-full h-full object-cover" alt={post.title} />
-              </div>
-            )}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-2">
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${CATEGORY_STYLES[post.category] || "bg-gray-100 text-gray-600"}`}>
-                  {post.category}
-                </span>
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${displayStatus === "모집중" ? "bg-green-50 text-green-700 border-green-200" : "bg-gray-50 text-gray-500 border-gray-200"}`}>
-                  {displayStatus}
-                </span>
-              </div>
-              <h3 className="font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1 mb-1">
-                {post.title}
-              </h3>
-              <div className="flex items-center gap-3 mt-2 text-[11px] text-muted-foreground font-medium">
-                <span className="flex items-center gap-1">
-                  <Users className="w-3.5 h-3.5" />
-                  {authorName}
-                </span>
-                <span className="mx-1 opacity-20">|</span>
-                <span className="flex items-center gap-1">
-                  <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-500" />
-                  {likeCount}
-                </span>
-                {showStats && (
-                  <>
+      <div key={post.id} className="relative group">
+        {/* 북마크 해제 버튼 (저장한 글 탭에서만 표시) */}
+        {activeTab === "bookmarks" && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              toggleBookmarkMutation.mutate({ postId: post.id });
+            }}
+            className="absolute top-3 right-12 w-9 h-9 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center border-2 border-white shadow-sm hover:bg-amber-200 hover:scale-110 transition-all z-[100] cursor-pointer"
+            title="북마크 해제"
+          >
+            <Bookmark className="w-4 h-4 fill-current" />
+          </button>
+        )}
+
+        <Link href={`/post/${post.id}`} className="block no-underline">
+          <div className="bg-card rounded-2xl border border-border p-5 hover:shadow-md hover:border-primary/30 transition-all">
+            <div className="flex gap-4">
+              {post.imageUrl && (
+                <div className="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0 border border-border">
+                  <img src={post.imageUrl} className="w-full h-full object-cover" alt={post.title} />
+                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 mb-2">
+                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${CATEGORY_STYLES[post.category] || "bg-gray-100 text-gray-600"}`}>
+                    {post.category}
+                  </span>
+                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${displayStatus === "모집중" ? "bg-green-50 text-green-700 border-green-200" : "bg-gray-50 text-gray-500 border-gray-200"}`}>
+                    {displayStatus}
+                  </span>
+                </div>
+                <h3 className="font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1 mb-1">
+                  {post.title}
+                </h3>
+                <div className="flex items-center gap-3 mt-2 text-[11px] text-muted-foreground font-medium">
+                  <div className="flex items-center gap-2">
+                    <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center overflow-hidden border border-border">
+                      {data.authorAvatarUrl ? (
+                        <img src={data.authorAvatarUrl} className="w-full h-full object-cover" alt={authorName} />
+                      ) : (
+                        <Users className="w-3 h-3 text-muted-foreground" />
+                      )}
+                    </div>
+                    <span>{authorName}</span>
+                  </div>
+                  <span className="mx-1 opacity-20">|</span>
+                  <div className="flex items-center gap-3">
                     <span className="flex items-center gap-1">
                       <Eye className="w-3.5 h-3.5" />
                       {viewCount}
                     </span>
-                  </>
-                )}
+                    <span className="flex items-center gap-1">
+                      <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-500" />
+                      {likeCount}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-muted/50 group-hover:bg-primary/10 transition-colors self-center">
+                <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />
               </div>
             </div>
-            <div className="flex items-center justify-center w-8 h-8 rounded-full bg-muted/50 group-hover:bg-primary/10 transition-colors self-center">
-              <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />
-            </div>
           </div>
-        </div>
-      </Link>
+        </Link>
+      </div>
     );
   };
 

@@ -110,21 +110,31 @@ export async function getProfileByUserId(userId: number) {
 }
 
 // * 프로필 정보를 생성하거나 업데이트하는 함수
-export async function upsertProfile(data: InsertProfile) {
+export async function upsertProfile(data: InsertProfile & { avatarUrl?: string | null }) {
   const db = await getDb();
   if (!db) throw new Error("DB 사용 불가능");
+
+  const { avatarUrl, ...profileData } = data;
+
+  // 1. 프로필 정보 업데이트
   await db
     .insert(profiles)
-    .values(data)
+    .values(profileData)
     .onConflictDoUpdate({
       target: profiles.userId,
       set: {
-        department: data.department,
-        grade: data.grade,
-        bio: data.bio,
-        keywords: data.keywords,
+        department: profileData.department,
+        grade: profileData.grade,
+        bio: profileData.bio,
+        keywords: profileData.keywords,
       },
     });
+
+  // 2. 아바타 URL이 제공된 경우 유저 정보 업데이트
+  if (avatarUrl !== undefined) {
+    await db.update(users).set({ avatarUrl }).where(eq(users.id, data.userId));
+  }
+
   return getProfileByUserId(data.userId);
 }
 
@@ -147,7 +157,18 @@ export async function listPosts(opts: {
   const conditions = [];
   try {
     if (opts.category) conditions.push(eq(posts.category, opts.category));
-    if (opts.status) conditions.push(eq(posts.status, opts.status));
+    
+    // 마감된 글 제외 필터 (일반 목록 조회 시 기본 적용)
+    // 명시적으로 '마감'을 요청하지 않은 경우, 마감된 글은 제외함
+    if (opts.status === "마감") {
+      conditions.push(eq(posts.status, "마감"));
+    } else {
+      // '모집중' 이거나 상태 필터가 없는 경우
+      conditions.push(and(
+        eq(posts.status, "모집중"),
+        or(sql`${posts.deadline} IS NULL`, sql`${posts.deadline} > NOW()`)
+      ));
+    }
     
     if (opts.keyword) {
       conditions.push(like(posts.keywords, `%${opts.keyword}%`));
@@ -166,6 +187,7 @@ export async function listPosts(opts: {
       .select({
         post: posts,
         authorName: users.name,
+        authorAvatarUrl: users.avatarUrl,
         // 서브쿼리가 실패할 경우를 대비해 개별 컬럼은 sql로 처리하되 에러는 전체 캐치에서 처리됨
         likeCount: sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`,
         commentCount: sql<number>`(SELECT count(*)::int FROM comments WHERE comments."postId" = posts.id)`,
@@ -292,7 +314,7 @@ export async function deletePost(id: number) {
 export async function incrementViewCount(id: number) {
   const db = await getDb();
   if (!db) return;
-  await db.update(posts).set({ viewCount: sql`${posts.viewCount} + 1` }).where(eq(posts.id, id));
+  await db.update(posts).set({ viewCount: sql`COALESCE(${posts.viewCount}, 0) + 1` }).where(eq(posts.id, id));
 }
 
 // * 특정 작성자가 쓴 게시글 목록을 조회하는 함수
@@ -305,6 +327,7 @@ export async function getPostsByAuthor(authorId: number) {
       .select({
         post: posts,
         authorName: users.name,
+        authorAvatarUrl: users.avatarUrl,
         likeCount: sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`,
         commentCount: sql<number>`(SELECT count(*)::int FROM comments WHERE comments."postId" = posts.id)`,
       })
@@ -410,6 +433,7 @@ export async function getBookmarkedPosts(userId: number) {
       .select({
         post: posts,
         authorName: users.name,
+        authorAvatarUrl: users.avatarUrl,
         likeCount: sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`,
         commentCount: sql<number>`(SELECT count(*)::int FROM comments WHERE comments."postId" = posts.id)`,
       })
@@ -522,12 +546,16 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
       .select({
         post: posts,
         authorName: users.name,
+        authorAvatarUrl: users.avatarUrl,
         likeCount: sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`,
         commentCount: sql<number>`(SELECT count(*)::int FROM comments WHERE comments."postId" = posts.id)`,
       })
       .from(posts)
       .leftJoin(users, eq(posts.authorId, users.id))
-      .where(eq(posts.status, "모집중"));
+      .where(and(
+        eq(posts.status, "모집중"),
+        or(sql`${posts.deadline} IS NULL`, sql`${posts.deadline} > NOW()`)
+      ));
 
     if (!profile?.keywords) {
       const result = await baseQuery.orderBy(desc(posts.createdAt)).limit(limit);
@@ -545,7 +573,11 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
     // 키워드 매칭
     const keywordConditions = userKeywords.map((kw) => like(posts.keywords, `%${kw}%`));
     const allPosts = await baseQuery
-      .where(and(eq(posts.status, "모집중"), or(...keywordConditions)))
+      .where(and(
+        eq(posts.status, "모집중"),
+        or(sql`${posts.deadline} IS NULL`, sql`${posts.deadline} > NOW()`),
+        or(...keywordConditions)
+      ))
       .orderBy(desc(posts.createdAt))
       .limit(limit * 3);
 
@@ -680,3 +712,32 @@ export async function markMessagesAsRead(userId: number, otherUserId: number) {
       )
     );
 }
+
+// * 메시지를 삭제하는 함수
+export async function deleteMessage(id: number, userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  await db.delete(messages).where(and(eq(messages.id, id), eq(messages.senderId, userId)));
+}
+
+// * 메시지를 수정하는 함수
+export async function updateMessage(id: number, userId: number, content: string) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  await db
+    .update(messages)
+    .set({ content })
+    .where(and(eq(messages.id, id), eq(messages.senderId, userId)));
+}
+
+// * 총 읽지 않은 메시지 수를 조회하는 함수
+export async function getTotalUnreadCount(userId: number) {
+  const db = await getDb();
+  if (!db) return 0;
+  const result = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(messages)
+    .where(and(eq(messages.receiverId, userId), eq(messages.isRead, 0)));
+  return Number(result[0]?.count || 0);
+}
+

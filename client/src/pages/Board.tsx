@@ -181,11 +181,15 @@ export default function Board() {
                   category={item.post.category}
                   title={item.post.title}
                   authorName={item.authorName}
+                  authorAvatarUrl={item.authorAvatarUrl}
                   capacity={item.post.capacity}
                   deadline={item.post.deadline}
                   keywords={item.post.keywords}
                   status={item.post.status}
                   createdAt={item.post.createdAt}
+                  likeCount={(item as any).likeCount}
+                  commentCount={(item as any).commentCount}
+                  viewCount={item.post.viewCount}
                 />
               ))}
             </div>

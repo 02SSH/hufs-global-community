@@ -2,6 +2,8 @@ services:
   - type: web
     name: hufs-global-community
     env: node
+    previewsEnabled: true
+    previewsPullRequestButtonEnabled: true
     buildCommand: npm install -g pnpm && pnpm install && pnpm run db:push && pnpm run build
     startCommand: pnpm run start
     envVars:

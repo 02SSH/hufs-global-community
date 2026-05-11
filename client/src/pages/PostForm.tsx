@@ -52,8 +52,10 @@ export default function PostForm() {
     { enabled: isEdit && !!postId }
   );
 
+  const isInitialized = useRef(false);
+
   useEffect(() => {
-    if (existingPost) {
+    if (existingPost && !isInitialized.current) {
       const { post } = existingPost;
       setCategory(post.category);
       setTitle(post.title);
@@ -63,9 +65,16 @@ export default function PostForm() {
       setImageUrl(post.imageUrl);
       if (post.deadline) {
         const d = new Date(post.deadline);
-        setDeadline(d.toISOString().split("T")[0]);
+        // datetime-local format: YYYY-MM-DDTHH:mm
+        const year = d.getFullYear();
+        const month = (d.getMonth() + 1).toString().padStart(2, '0');
+        const day = d.getDate().toString().padStart(2, '0');
+        const hours = d.getHours().toString().padStart(2, '0');
+        const minutes = d.getMinutes().toString().padStart(2, '0');
+        setDeadline(`${year}-${month}-${day}T${hours}:${minutes}`);
       }
       try { setKeywords(JSON.parse(post.keywords ?? "[]")); } catch { /* ignore */ }
+      isInitialized.current = true;
     }
   }, [existingPost]);
 
@@ -81,25 +90,31 @@ export default function PostForm() {
       return;
     }
 
-    setIsUploading(true);
-    try {
-      const reader = new FileReader();
-      reader.onloadend = async () => {
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      setIsUploading(true);
+      try {
         const base64 = reader.result as string;
         const res = await uploadMutation.mutateAsync({
-          base64Data: base64,
-          fileName: file.name,
-          contentType: file.type,
+          data: base64,
+          name: file.name,
+          type: file.type,
         });
-        setImageUrl(res.url);
-        toast.success("이미지가 업로드되었습니다.");
-      };
-      reader.readAsDataURL(file);
-    } catch (err) {
-      toast.error("이미지 업로드에 실패했습니다.");
-    } finally {
-      setIsUploading(false);
-    }
+        
+        if (res?.url) {
+          setImageUrl(res.url);
+          toast.success("이미지가 업로드되었습니다.");
+        } else {
+          throw new Error("서버로부터 이미지 URL을 받지 못했습니다.");
+        }
+      } catch (err: any) {
+        console.error("이미지 업로드 에러:", err);
+        toast.error(err.message || "이미지 업로드에 실패했습니다.");
+      } finally {
+        setIsUploading(false);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   // --- 뮤테이션 ---
@@ -131,7 +146,7 @@ export default function PostForm() {
       title: title.trim(),
       content: content.trim(),
       capacity,
-      deadline: deadline || undefined,
+      deadline: deadline ? new Date(deadline).toISOString() : undefined,
       meetingType,
       keywords,
       imageUrl: imageUrl || undefined,
@@ -262,8 +277,15 @@ export default function PostForm() {
                 <Input id="capacity" type="number" value={capacity} onChange={(e) => setCapacity(parseInt(e.target.value) || 1)} min={1} max={999} className="h-12 rounded-xl" required />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="deadline" className="font-bold">마감일 (선택)</Label>
-                <Input id="deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} min={new Date().toISOString().split("T")[0]} className="h-12 rounded-xl" />
+                <Label htmlFor="deadline" className="font-bold">마감 일시 (선택)</Label>
+                <Input 
+                  id="deadline" 
+                  type="datetime-local" 
+                  value={deadline} 
+                  onChange={(e) => setDeadline(e.target.value)} 
+                  min={new Date().toISOString().slice(0, 16)} 
+                  className="h-12 rounded-xl" 
+                />
               </div>
             </div>
 
