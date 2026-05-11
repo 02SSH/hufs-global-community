@@ -71,21 +71,35 @@ export default function Home() {
             <p className="text-slate-300 text-lg mb-8 font-medium">
               나와 목표가 같은 팀원들을 HUFSquare에서 빠르게 찾아보세요.
             </p>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               {isAuthenticated ? (
-                <Link href="/post/new">
-                  <Button size="lg" className="font-bold rounded-full px-8 bg-primary text-primary-foreground hover:bg-primary/90">
-                    모집 글 작성하기
-                  </Button>
-                </Link>
+                <>
+                  <Link href="/post/new">
+                    <Button size="lg" className="font-bold rounded-full px-8 bg-primary text-primary-foreground hover:bg-primary/90">
+                      모집 글 작성하기
+                    </Button>
+                  </Link>
+                  <Link href="/board">
+                    <Button size="lg" variant="outline" className="font-bold rounded-full px-8 bg-white/10 text-white border-white/20 hover:bg-white/20 transition-all">
+                      모집 게시판 이동
+                    </Button>
+                  </Link>
+                </>
               ) : (
-                <Button
-                  size="lg"
-                  className="font-bold rounded-full px-8 bg-primary text-primary-foreground hover:bg-primary/90"
-                  onClick={() => (window.location.href = getLoginUrl())}
-                >
-                  3초만에 로그인하고 시작하기
-                </Button>
+                <>
+                  <Button
+                    size="lg"
+                    className="font-bold rounded-full px-8 bg-primary text-primary-foreground hover:bg-primary/90"
+                    onClick={() => (window.location.href = getLoginUrl())}
+                  >
+                    3초만에 로그인하고 시작하기
+                  </Button>
+                  <Link href="/board">
+                    <Button size="lg" variant="outline" className="font-bold rounded-full px-8 bg-white/10 text-white border-white/20 hover:bg-white/20 transition-all">
+                      모집 게시판 이동
+                    </Button>
+                  </Link>
+                </>
               )}
             </div>
           </div>
@@ -98,8 +112,8 @@ export default function Home() {
 
       {/* Category Section */}
       <section className="container pb-6">
-        <div className="flex items-center justify-between">
-          <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide flex-1">
             {(["전체", "동아리", "학회", "스터디"] as const).map((cat) => (
               <button
                 key={cat}
@@ -117,6 +131,11 @@ export default function Home() {
               </button>
             ))}
           </div>
+          <Link href="/board">
+            <Button variant="ghost" size="sm" className="hidden sm:flex gap-1.5 font-bold text-muted-foreground hover:text-primary transition-all">
+              모집게시판 전체보기 <ArrowRight className="w-4 h-4" />
+            </Button>
+          </Link>
         </div>
       </section>
 
