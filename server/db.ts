@@ -149,11 +149,16 @@ export async function listPosts(opts: {
     if (opts.category) conditions.push(eq(posts.category, opts.category));
     
     // 마감된 글 제외 필터 (일반 목록 조회 시 기본 적용)
-    // status가 '마감'이 아니면서, deadline이 없거나 현재 시간보다 미래인 경우만 조회
-    conditions.push(and(
-      eq(posts.status, "모집중"),
-      or(sql`${posts.deadline} IS NULL`, sql`${posts.deadline} > NOW()`)
-    ));
+    // 명시적으로 '마감'을 요청하지 않은 경우, 마감된 글은 제외함
+    if (opts.status === "마감") {
+      conditions.push(eq(posts.status, "마감"));
+    } else {
+      // '모집중' 이거나 상태 필터가 없는 경우
+      conditions.push(and(
+        eq(posts.status, "모집중"),
+        or(sql`${posts.deadline} IS NULL`, sql`${posts.deadline} > NOW()`)
+      ));
+    }
     
     if (opts.keyword) {
       conditions.push(like(posts.keywords, `%${opts.keyword}%`));
@@ -554,7 +559,11 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
     // 키워드 매칭
     const keywordConditions = userKeywords.map((kw) => like(posts.keywords, `%${kw}%`));
     const allPosts = await baseQuery
-      .where(and(eq(posts.status, "모집중"), or(...keywordConditions)))
+      .where(and(
+        eq(posts.status, "모집중"),
+        or(sql`${posts.deadline} IS NULL`, sql`${posts.deadline} > NOW()`),
+        or(...keywordConditions)
+      ))
       .orderBy(desc(posts.createdAt))
       .limit(limit * 3);
 

@@ -207,6 +207,7 @@ export default function Home() {
                 capacity={item.post.capacity}
                 deadline={item.post.deadline}
                 keywords={item.post.keywords}
+                status={item.post.status}
                 likeCount={(item as any).likeCount}
                 commentCount={(item as any).commentCount}
                 imageUrl={item.post.imageUrl}
