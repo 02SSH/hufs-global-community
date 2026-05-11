@@ -174,9 +174,26 @@ export default function PostDetail() {
   const isAuthor = user?.id === post.authorId;
   const isAdmin = user?.role === "admin";
   const canManage = isAuthor || isAdmin;
+  
+  const now = new Date();
   const deadlineDate = post.deadline ? new Date(post.deadline) : null;
-  const isExpired = deadlineDate ? deadlineDate < new Date() : false;
-  const displayStatus = isExpired ? "마감" : post.status;
+  const isExpired = deadlineDate ? deadlineDate < now : false;
+  
+  let displayStatus = isExpired ? "마감" : post.status;
+  const SIX_HOURS = 6 * 60 * 60 * 1000;
+  
+  if (displayStatus === "모집중" && deadlineDate) {
+    const diff = deadlineDate.getTime() - now.getTime();
+    if (diff > 0 && diff <= SIX_HOURS) {
+      displayStatus = "마감임박";
+    }
+  }
+
+  const statusColors: Record<string, string> = {
+    모집중: "bg-green-100 text-green-700 border-green-200",
+    마감임박: "bg-amber-100 text-amber-700 border-amber-200",
+    마감: "bg-gray-100 text-gray-500 border-gray-200",
+  };
 
   let parsedKeywords: string[] = [];
   try { parsedKeywords = JSON.parse(post.keywords ?? "[]"); } catch { /* ignore */ }
@@ -201,6 +218,11 @@ export default function PostDetail() {
             <div className="lg:col-span-2 space-y-10">
               {/* 제목 및 헤더 */}
               <div>
+                <div className="flex items-center gap-2 mb-4">
+                  <span className={`text-xs font-black px-3 py-1 rounded-full border ${statusColors[displayStatus]}`}>
+                    {displayStatus}
+                  </span>
+                </div>
                 <h1 className="text-3xl md:text-4xl font-black text-foreground mb-6 leading-tight">
                   {post.title}
                 </h1>
@@ -442,7 +464,11 @@ export default function PostDetail() {
                     </div>
                     <div>
                       <p className="text-muted-foreground font-bold text-[11px] uppercase tracking-wider mb-1.5 opacity-60">마감 일정</p>
-                      <p className="font-black text-foreground text-base">{deadlineDate ? deadlineDate.toLocaleDateString("ko-KR") : "상시모집"}</p>
+                      <p className="font-black text-foreground text-base">
+                        {deadlineDate 
+                          ? `${deadlineDate.toLocaleDateString("ko-KR")} ${deadlineDate.getHours().toString().padStart(2, '0')}:${deadlineDate.getMinutes().toString().padStart(2, '0')}`
+                          : "상시모집"}
+                      </p>
                     </div>
                   </div>
 

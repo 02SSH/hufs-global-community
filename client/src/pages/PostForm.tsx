@@ -65,7 +65,13 @@ export default function PostForm() {
       setImageUrl(post.imageUrl);
       if (post.deadline) {
         const d = new Date(post.deadline);
-        setDeadline(d.toISOString().split("T")[0]);
+        // datetime-local format: YYYY-MM-DDTHH:mm
+        const year = d.getFullYear();
+        const month = (d.getMonth() + 1).toString().padStart(2, '0');
+        const day = d.getDate().toString().padStart(2, '0');
+        const hours = d.getHours().toString().padStart(2, '0');
+        const minutes = d.getMinutes().toString().padStart(2, '0');
+        setDeadline(`${year}-${month}-${day}T${hours}:${minutes}`);
       }
       try { setKeywords(JSON.parse(post.keywords ?? "[]")); } catch { /* ignore */ }
       isInitialized.current = true;
@@ -271,8 +277,15 @@ export default function PostForm() {
                 <Input id="capacity" type="number" value={capacity} onChange={(e) => setCapacity(parseInt(e.target.value) || 1)} min={1} max={999} className="h-12 rounded-xl" required />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="deadline" className="font-bold">마감일 (선택)</Label>
-                <Input id="deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} min={new Date().toISOString().split("T")[0]} className="h-12 rounded-xl" />
+                <Label htmlFor="deadline" className="font-bold">마감 일시 (선택)</Label>
+                <Input 
+                  id="deadline" 
+                  type="datetime-local" 
+                  value={deadline} 
+                  onChange={(e) => setDeadline(e.target.value)} 
+                  min={new Date().toISOString().slice(0, 16)} 
+                  className="h-12 rounded-xl" 
+                />
               </div>
             </div>
 

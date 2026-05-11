@@ -21,8 +21,11 @@ interface PostCardProps {
 
 const STATUS_STYLES: Record<string, string> = {
   모집중: "bg-green-100 text-green-700",
+  마감임박: "bg-amber-100 text-amber-700",
   마감: "bg-gray-100 text-gray-500",
 };
+
+const SIX_HOURS = 6 * 60 * 60 * 1000;
 
 export default function PostCard({
   id,
@@ -41,9 +44,19 @@ export default function PostCard({
   let parsedKeywords: string[] = [];
   try { parsedKeywords = JSON.parse(keywords ?? "[]"); } catch { /* ignore */ }
 
+  const now = new Date();
   const deadlineDate = deadline ? new Date(deadline) : null;
-  const isExpired = deadlineDate ? deadlineDate < new Date() : false;
-  const displayStatus = isExpired ? "마감" : status;
+  const isExpired = deadlineDate ? deadlineDate < now : false;
+  
+  let displayStatus = isExpired ? "마감" : status;
+  
+  // 마감 임박 체크 (6시간 이내)
+  if (displayStatus === "모집중" && deadlineDate) {
+    const diff = deadlineDate.getTime() - now.getTime();
+    if (diff > 0 && diff <= SIX_HOURS) {
+      displayStatus = "마감임박";
+    }
+  }
 
   return (
     <Link href={`/post/${id}`} className="block no-underline group">
@@ -51,9 +64,16 @@ export default function PostCard({
         
         {/* Top row */}
         <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-            {category}
-          </span>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+              {category}
+            </span>
+            {deadlineDate && (
+              <span className="text-[10px] text-muted-foreground font-medium">
+                {deadlineDate.getMonth() + 1}월 {deadlineDate.getDate()}일 {deadlineDate.getHours().toString().padStart(2, '0')}:{deadlineDate.getMinutes().toString().padStart(2, '0')} 마감
+              </span>
+            )}
+          </div>
           <span className={`text-[10px] font-black px-2.5 py-1 rounded-full ${STATUS_STYLES[displayStatus]}`}>
             {displayStatus}
           </span>

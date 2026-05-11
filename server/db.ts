@@ -147,7 +147,13 @@ export async function listPosts(opts: {
   const conditions = [];
   try {
     if (opts.category) conditions.push(eq(posts.category, opts.category));
-    if (opts.status) conditions.push(eq(posts.status, opts.status));
+    
+    // 마감된 글 제외 필터 (일반 목록 조회 시 기본 적용)
+    // status가 '마감'이 아니면서, deadline이 없거나 현재 시간보다 미래인 경우만 조회
+    conditions.push(and(
+      eq(posts.status, "모집중"),
+      or(sql`${posts.deadline} IS NULL`, sql`${posts.deadline} > NOW()`)
+    ));
     
     if (opts.keyword) {
       conditions.push(like(posts.keywords, `%${opts.keyword}%`));
@@ -527,7 +533,10 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
       })
       .from(posts)
       .leftJoin(users, eq(posts.authorId, users.id))
-      .where(eq(posts.status, "모집중"));
+      .where(and(
+        eq(posts.status, "모집중"),
+        or(sql`${posts.deadline} IS NULL`, sql`${posts.deadline} > NOW()`)
+      ));
 
     if (!profile?.keywords) {
       const result = await baseQuery.orderBy(desc(posts.createdAt)).limit(limit);
