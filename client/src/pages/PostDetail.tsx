@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import Layout from "@/components/Layout";
@@ -65,17 +65,19 @@ export default function PostDetail() {
   
   // 조회수 증가 (마운트 시 1회 호출)
   const incrementViewMutation = trpc.post.incrementView.useMutation();
+  const incrementedRef = useRef(false);
+
   useEffect(() => {
-    if (postId) {
+    if (postId && !incrementedRef.current) {
       incrementViewMutation.mutate(
         { id: postId },
         {
           onSuccess: () => {
-            // 조회수 반영을 위해 데이터 갱신
             utils.post.get.invalidate({ id: postId });
           },
         }
       );
+      incrementedRef.current = true;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [postId]);

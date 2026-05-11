@@ -81,52 +81,69 @@ export default function MyPage() {
     const displayStatus = isExpired ? "마감" : post.status;
     
     return (
-      <Link key={post.id} href={`/post/${post.id}`} className="block no-underline group">
-        <div className="bg-card rounded-2xl border border-border p-5 hover:shadow-md hover:border-primary/30 transition-all">
-          <div className="flex gap-4">
-            {post.imageUrl && (
-              <div className="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0 border border-border">
-                <img src={post.imageUrl} className="w-full h-full object-cover" alt={post.title} />
+      <div key={post.id} className="relative group">
+        <Link href={`/post/${post.id}`} className="block no-underline">
+          <div className="bg-card rounded-2xl border border-border p-5 hover:shadow-md hover:border-primary/30 transition-all">
+            <div className="flex gap-4">
+              {post.imageUrl && (
+                <div className="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0 border border-border">
+                  <img src={post.imageUrl} className="w-full h-full object-cover" alt={post.title} />
+                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 mb-2">
+                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${CATEGORY_STYLES[post.category] || "bg-gray-100 text-gray-600"}`}>
+                    {post.category}
+                  </span>
+                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${displayStatus === "모집중" ? "bg-green-50 text-green-700 border-green-200" : "bg-gray-50 text-gray-500 border-gray-200"}`}>
+                    {displayStatus}
+                  </span>
+                </div>
+                <h3 className="font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1 mb-1">
+                  {post.title}
+                </h3>
+                <div className="flex items-center gap-3 mt-2 text-[11px] text-muted-foreground font-medium">
+                  <span className="flex items-center gap-1">
+                    <Users className="w-3.5 h-3.5" />
+                    {authorName}
+                  </span>
+                  <span className="mx-1 opacity-20">|</span>
+                  <span className="flex items-center gap-1">
+                    <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-500" />
+                    {likeCount}
+                  </span>
+                  {showStats && (
+                    <>
+                      <span className="flex items-center gap-1">
+                        <Eye className="w-3.5 h-3.5" />
+                        {viewCount}
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
-            )}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-2">
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${CATEGORY_STYLES[post.category] || "bg-gray-100 text-gray-600"}`}>
-                  {post.category}
-                </span>
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${displayStatus === "모집중" ? "bg-green-50 text-green-700 border-green-200" : "bg-gray-50 text-gray-500 border-gray-200"}`}>
-                  {displayStatus}
-                </span>
+              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-muted/50 group-hover:bg-primary/10 transition-colors self-center">
+                <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />
               </div>
-              <h3 className="font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1 mb-1">
-                {post.title}
-              </h3>
-              <div className="flex items-center gap-3 mt-2 text-[11px] text-muted-foreground font-medium">
-                <span className="flex items-center gap-1">
-                  <Users className="w-3.5 h-3.5" />
-                  {authorName}
-                </span>
-                <span className="mx-1 opacity-20">|</span>
-                <span className="flex items-center gap-1">
-                  <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-500" />
-                  {likeCount}
-                </span>
-                {showStats && (
-                  <>
-                    <span className="flex items-center gap-1">
-                      <Eye className="w-3.5 h-3.5" />
-                      {viewCount}
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-            <div className="flex items-center justify-center w-8 h-8 rounded-full bg-muted/50 group-hover:bg-primary/10 transition-colors self-center">
-              <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-primary transition-colors" />
             </div>
           </div>
-        </div>
-      </Link>
+        </Link>
+        
+        {/* 북마크 해제 버튼 (저장한 글 탭에서만 유용하지만 범용으로 추가) */}
+        {activeTab === "bookmarks" && (
+          <button
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              toggleBookmarkMutation.mutate({ postId: post.id });
+            }}
+            className="absolute top-4 right-14 w-8 h-8 rounded-full bg-amber-50 text-amber-500 flex items-center justify-center border border-amber-100 hover:bg-amber-100 transition-colors z-10"
+            title="북마크 해제"
+          >
+            <Bookmark className="w-4 h-4 fill-current" />
+          </button>
+        )}
+      </div>
     );
   };
 
