@@ -46,6 +46,18 @@ export default function Messages() {
     });
   };
 
+  // 자동 스크롤을 위한 Ref
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (messages && scrollRef.current) {
+      const scrollElement = scrollRef.current.querySelector('[data-radix-scroll-area-viewport]');
+      if (scrollElement) {
+        scrollElement.scrollTop = scrollElement.scrollHeight;
+      }
+    }
+  }, [messages]);
+
   return (
     <Layout>
       <div className="container py-8 md:py-12 h-[calc(100vh-140px)] min-h-[600px]">
@@ -108,7 +120,7 @@ export default function Messages() {
           </div>
 
           {/* 오른쪽: 채팅창 */}
-          <div className={`flex-1 flex flex-col bg-slate-50/30 dark:bg-slate-900/10 ${!selectedChat ? "hidden md:flex" : "flex"}`}>
+          <div className={`flex-1 flex flex-col min-h-0 bg-slate-50/30 dark:bg-slate-900/10 ${!selectedChat ? "hidden md:flex" : "flex"}`}>
             {selectedChat ? (
               <>
                 {/* 헤더 */}
@@ -126,7 +138,7 @@ export default function Messages() {
                 </div>
 
                 {/* 메시지 영역 */}
-                <ScrollArea className="flex-1 p-6">
+                <ScrollArea ref={scrollRef} className="flex-1 min-h-0 p-6">
                   <div className="space-y-6">
                     {isChatLoading ? (
                       <div className="py-10 text-center text-muted-foreground">메시지를 불러오는 중...</div>
