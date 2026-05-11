@@ -146,7 +146,7 @@ export default function PostForm() {
       title: title.trim(),
       content: content.trim(),
       capacity,
-      deadline: deadline || undefined,
+      deadline: deadline ? new Date(deadline).toISOString() : undefined,
       meetingType,
       keywords,
       imageUrl: imageUrl || undefined,
