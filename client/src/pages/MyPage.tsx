@@ -54,6 +54,29 @@ export default function MyPage() {
     enabled: isAuthenticated,
   });
 
+  const utils = trpc.useUtils();
+  const toggleBookmarkMutation = trpc.post.toggleBookmark.useMutation({
+    onMutate: () => {
+      const toastId = toast.loading("처리 중...");
+      return { toastId };
+    },
+    onSuccess: (data, variables, context) => {
+      toast.dismiss(context?.toastId);
+      utils.post.myBookmarks.invalidate();
+      utils.post.get.invalidate({ id: variables.postId });
+      utils.post.list.invalidate();
+      if (data.bookmarked) {
+        toast.success("북마크에 추가되었습니다.");
+      } else {
+        toast.success("북마크가 해제되었습니다.");
+      }
+    },
+    onError: (err, variables, context) => {
+      toast.dismiss(context?.toastId);
+      toast.error(err.message || "오류가 발생했습니다.");
+    },
+  });
+
   if (!isAuthenticated) {
     return (
       <Layout>
@@ -82,6 +105,22 @@ export default function MyPage() {
     
     return (
       <div key={post.id} className="relative group">
+        {/* 북마크 해제 버튼 (저장한 글 탭에서만 표시) */}
+        {activeTab === "bookmarks" && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              toggleBookmarkMutation.mutate({ postId: post.id });
+            }}
+            className="absolute top-3 right-12 w-9 h-9 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center border-2 border-white shadow-sm hover:bg-amber-200 hover:scale-110 transition-all z-[100] cursor-pointer"
+            title="북마크 해제"
+          >
+            <Bookmark className="w-4 h-4 fill-current" />
+          </button>
+        )}
+
         <Link href={`/post/${post.id}`} className="block no-underline">
           <div className="bg-card rounded-2xl border border-border p-5 hover:shadow-md hover:border-primary/30 transition-all">
             <div className="flex gap-4">
@@ -128,22 +167,6 @@ export default function MyPage() {
             </div>
           </div>
         </Link>
-        
-        {/* 북마크 해제 버튼 (저장한 글 탭에서만 표시) */}
-        {activeTab === "bookmarks" && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              toggleBookmarkMutation.mutate({ postId: post.id });
-            }}
-            className="absolute top-3 right-12 w-9 h-9 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center border-2 border-white shadow-sm hover:bg-amber-200 hover:scale-110 transition-all z-[100] cursor-pointer"
-            title="북마크 해제"
-          >
-            <Bookmark className="w-4 h-4 fill-current" />
-          </button>
-        )}
       </div>
     );
   };
