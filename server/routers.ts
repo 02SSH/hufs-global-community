@@ -49,8 +49,9 @@ const gradeEnum = z.enum(["1", "2", "3", "4", "대학원"]);
 const profileInput = z.object({
   department: z.string().max(100).optional(),
   grade: gradeEnum.optional(),
-  bio: z.string().max(500).optional(),
+  bio: z.string().max(200).optional(),
   keywords: z.array(z.string().max(30)).max(10).optional(),
+  avatarUrl: z.string().url().optional().or(z.literal("")).or(z.null()),
 });
 
 // 게시글 생성 시 입력 데이터 검증
@@ -145,6 +146,7 @@ export const appRouter = router({
           grade: input.grade ?? null,
           bio: input.bio ?? null,
           keywords: input.keywords ? JSON.stringify(input.keywords) : null,
+          avatarUrl: input.avatarUrl,
         });
       }),
   }),

@@ -110,21 +110,31 @@ export async function getProfileByUserId(userId: number) {
 }
 
 // * 프로필 정보를 생성하거나 업데이트하는 함수
-export async function upsertProfile(data: InsertProfile) {
+export async function upsertProfile(data: InsertProfile & { avatarUrl?: string | null }) {
   const db = await getDb();
   if (!db) throw new Error("DB 사용 불가능");
+
+  const { avatarUrl, ...profileData } = data;
+
+  // 1. 프로필 정보 업데이트
   await db
     .insert(profiles)
-    .values(data)
+    .values(profileData)
     .onConflictDoUpdate({
       target: profiles.userId,
       set: {
-        department: data.department,
-        grade: data.grade,
-        bio: data.bio,
-        keywords: data.keywords,
+        department: profileData.department,
+        grade: profileData.grade,
+        bio: profileData.bio,
+        keywords: profileData.keywords,
       },
     });
+
+  // 2. 아바타 URL이 제공된 경우 유저 정보 업데이트
+  if (avatarUrl !== undefined) {
+    await db.update(users).set({ avatarUrl }).where(eq(users.id, data.userId));
+  }
+
   return getProfileByUserId(data.userId);
 }
 
