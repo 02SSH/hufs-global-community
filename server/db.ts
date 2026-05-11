@@ -187,6 +187,7 @@ export async function listPosts(opts: {
       .select({
         post: posts,
         authorName: users.name,
+        authorAvatarUrl: users.avatarUrl,
         // 서브쿼리가 실패할 경우를 대비해 개별 컬럼은 sql로 처리하되 에러는 전체 캐치에서 처리됨
         likeCount: sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`,
         commentCount: sql<number>`(SELECT count(*)::int FROM comments WHERE comments."postId" = posts.id)`,
@@ -326,6 +327,7 @@ export async function getPostsByAuthor(authorId: number) {
       .select({
         post: posts,
         authorName: users.name,
+        authorAvatarUrl: users.avatarUrl,
         likeCount: sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`,
         commentCount: sql<number>`(SELECT count(*)::int FROM comments WHERE comments."postId" = posts.id)`,
       })
@@ -431,6 +433,7 @@ export async function getBookmarkedPosts(userId: number) {
       .select({
         post: posts,
         authorName: users.name,
+        authorAvatarUrl: users.avatarUrl,
         likeCount: sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`,
         commentCount: sql<number>`(SELECT count(*)::int FROM comments WHERE comments."postId" = posts.id)`,
       })
@@ -543,6 +546,7 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
       .select({
         post: posts,
         authorName: users.name,
+        authorAvatarUrl: users.avatarUrl,
         likeCount: sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`,
         commentCount: sql<number>`(SELECT count(*)::int FROM comments WHERE comments."postId" = posts.id)`,
       })

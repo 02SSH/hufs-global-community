@@ -142,23 +142,27 @@ export default function MyPage() {
                   {post.title}
                 </h3>
                 <div className="flex items-center gap-3 mt-2 text-[11px] text-muted-foreground font-medium">
-                  <span className="flex items-center gap-1">
-                    <Users className="w-3.5 h-3.5" />
-                    {authorName}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center overflow-hidden border border-border">
+                      {data.authorAvatarUrl ? (
+                        <img src={data.authorAvatarUrl} className="w-full h-full object-cover" alt={authorName} />
+                      ) : (
+                        <Users className="w-3 h-3 text-muted-foreground" />
+                      )}
+                    </div>
+                    <span>{authorName}</span>
+                  </div>
                   <span className="mx-1 opacity-20">|</span>
-                  <span className="flex items-center gap-1">
-                    <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-500" />
-                    {likeCount}
-                  </span>
-                  {showStats && (
-                    <>
-                      <span className="flex items-center gap-1">
-                        <Eye className="w-3.5 h-3.5" />
-                        {viewCount}
-                      </span>
-                    </>
-                  )}
+                  <div className="flex items-center gap-3">
+                    <span className="flex items-center gap-1">
+                      <Eye className="w-3.5 h-3.5" />
+                      {viewCount}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Heart className="w-3.5 h-3.5 text-pink-500 fill-pink-500" />
+                      {likeCount}
+                    </span>
+                  </div>
                 </div>
               </div>
               <div className="flex items-center justify-center w-8 h-8 rounded-full bg-muted/50 group-hover:bg-primary/10 transition-colors self-center">

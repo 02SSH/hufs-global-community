@@ -150,12 +150,14 @@ export default function Home() {
                 category={item.post.category}
                 title={item.post.title}
                 authorName={item.authorName}
+                authorAvatarUrl={item.authorAvatarUrl}
                 capacity={item.post.capacity}
                 deadline={item.post.deadline}
                 keywords={item.post.keywords}
                 status={item.post.status}
                 likeCount={(item as any).likeCount}
                 commentCount={(item as any).commentCount}
+                viewCount={item.post.viewCount}
                 imageUrl={item.post.imageUrl}
               />
             ))}
@@ -204,12 +206,14 @@ export default function Home() {
                 category={item.post.category}
                 title={item.post.title}
                 authorName={item.authorName}
+                authorAvatarUrl={item.authorAvatarUrl}
                 capacity={item.post.capacity}
                 deadline={item.post.deadline}
                 keywords={item.post.keywords}
                 status={item.post.status}
                 likeCount={(item as any).likeCount}
                 commentCount={(item as any).commentCount}
+                viewCount={item.post.viewCount}
                 imageUrl={item.post.imageUrl}
               />
             ))}
