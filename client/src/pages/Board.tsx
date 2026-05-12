@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Search, SlidersHorizontal, PenSquare } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Link } from "wouter";
+import AdvancedSearchModal, { AdvancedSearchFilters } from "@/components/AdvancedSearchModal";
 
 type Category = "동아리" | "학회" | "스터디";
 type SortType = "latest" | "deadline";
@@ -33,6 +34,7 @@ export default function Board() {
   const [searchInput, setSearchInput] = useState("");
   const [sort, setSort] = useState<SortType>("latest");
   const [statusFilter, setStatusFilter] = useState<StatusType | "전체">("모집중");
+  const [advancedSearchOpen, setAdvancedSearchOpen] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(location.split("?")[1] ?? "");
@@ -110,6 +112,9 @@ export default function Board() {
               <Button type="submit" variant="outline" size="icon">
                 <Search className="w-4 h-4" />
               </Button>
+              <Button type="button" variant="outline" size="icon" onClick={() => setAdvancedSearchOpen(true)}>
+                <SlidersHorizontal className="w-4 h-4" />
+              </Button>
             </form>
 
             <div className="flex gap-2">
@@ -156,6 +161,16 @@ export default function Board() {
             </div>
           </div>
         </div>
+
+        {/* Advanced Search Modal (고급검색 모달) */}
+        <AdvancedSearchModal
+          open={advancedSearchOpen}
+          onOpenChange={setAdvancedSearchOpen}
+          onSearch={(filters: AdvancedSearchFilters) => {
+            console.log("Advanced search filters applied:", filters);
+            // 나중에 백엔드 API에 필터 전달
+          }}
+        />
 
         {/* Results */}
         {isLoading ? (
