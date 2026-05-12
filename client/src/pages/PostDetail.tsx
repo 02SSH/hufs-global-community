@@ -419,26 +419,36 @@ export default function PostDetail() {
 
                             {/* 답글 리스트 */}
                             {commentList.filter(r => r.comment.parentId === comment.id).map(({ comment: reply, authorName: rName, authorAvatarUrl: rAvatar }) => (
-                                  <Link href={`/user/${reply.authorId}`}>
-                                    <div className="flex gap-3 cursor-pointer hover:opacity-80 transition-opacity">
-                                      <div className="w-8 h-8 rounded-lg bg-primary/5 flex items-center justify-center flex-shrink-0 font-bold text-primary text-[10px] overflow-hidden">
-                                        {rAvatar ? <img src={rAvatar} className="w-full h-full object-cover" /> : (rName?.[0] ?? "U")}
-                                      </div>
-                                      <div className="flex-1 min-w-0">
-                                        <div className="flex items-center justify-between mb-0.5">
-                                          <div className="flex items-center gap-2">
-                                            <span className="font-bold text-xs text-foreground/80 hover:text-primary transition-colors">{rName ?? "익명"}</span>
-                                            <span className="text-[10px] text-muted-foreground font-medium opacity-60">{new Date(reply.createdAt).toLocaleString("ko-KR")}</span>
-                                          </div>
-                                    {(reply.authorId === user?.id || isAdmin) && (
-                                      <button className="text-destructive text-[10px] font-bold hover:underline opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => deleteCommentMutation.mutate({ id: reply.id })}>삭제</button>
-                                    )}
-                                  </div>
-                                        <p className="text-xs text-foreground/80 leading-relaxed font-medium">{reply.content}</p>
-                                      </div>
+                              <div key={reply.id} className="mt-5 pl-5 border-l-2 border-primary/10 bg-primary/[0.01] py-2 rounded-r-xl">
+                                <Link href={`/user/${reply.authorId}`}>
+                                  <div className="flex gap-3 cursor-pointer hover:opacity-80 transition-opacity">
+                                    <div className="w-8 h-8 rounded-lg bg-primary/5 flex items-center justify-center flex-shrink-0 font-bold text-primary text-[10px] overflow-hidden">
+                                      {rAvatar ? <img src={rAvatar} className="w-full h-full object-cover" /> : (rName?.[0] ?? "U")}
                                     </div>
-                                  </Link>
-                                </div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center justify-between mb-0.5">
+                                        <div className="flex items-center gap-2">
+                                          <span className="font-bold text-xs text-foreground/80 hover:text-primary transition-colors">{rName ?? "익명"}</span>
+                                          <span className="text-[10px] text-muted-foreground font-medium opacity-60">{new Date(reply.createdAt).toLocaleString("ko-KR")}</span>
+                                        </div>
+                                        {(reply.authorId === user?.id || isAdmin) && (
+                                          <button 
+                                            className="text-destructive text-[10px] font-bold hover:underline opacity-0 group-hover:opacity-100 transition-opacity" 
+                                            onClick={(e) => {
+                                              e.preventDefault();
+                                              e.stopPropagation();
+                                              deleteCommentMutation.mutate({ id: reply.id });
+                                            }}
+                                          >
+                                            삭제
+                                          </button>
+                                        )}
+                                      </div>
+                                      <p className="text-xs text-foreground/80 leading-relaxed font-medium">{reply.content}</p>
+                                    </div>
+                                  </div>
+                                </Link>
+                              </div>
                             ))}
                           </div>
                         </div>
