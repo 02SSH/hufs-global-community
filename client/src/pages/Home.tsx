@@ -17,6 +17,7 @@ export default function Home() {
 
   const [selectedCategory, setSelectedCategory] = useState<"전체" | "동아리" | "학회" | "스터디">("전체");
   const [selectedKeyword, setSelectedKeyword] = useState<string | undefined>(undefined);
+  const [kwQuery, setKwQuery] = useState("");
 
   const { data: latestPosts } = trpc.post.list.useQuery({
     category: selectedCategory === "전체" ? undefined : selectedCategory,
@@ -34,7 +35,7 @@ export default function Home() {
     enabled: !!selectedKeyword,
   });
 
-  const { data: recommendedPosts } = trpc.post.recommended.useQuery({ limit: 6 }, {
+  const { data: recommendedPosts } = trpc.post.recommended.useQuery({ limit: 12 }, {
     enabled: isAuthenticated && !selectedKeyword,
   });
 
@@ -42,11 +43,16 @@ export default function Home() {
     enabled: isAuthenticated,
   });
 
-  let displayKeywords = POPULAR_KEYWORDS;
+  const { data: suggestions } = trpc.post.getAllKeywords.useQuery(
+    { query: kwQuery },
+    { enabled: kwQuery.length > 0 }
+  );
+
+  let displayKeywords = isAuthenticated ? [] : POPULAR_KEYWORDS;
   if (isAuthenticated && profile?.keywords) {
     try {
       const parsed = JSON.parse(profile.keywords);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         displayKeywords = parsed;
       }
     } catch { /* ignore */ }
@@ -177,9 +183,54 @@ export default function Home() {
         )}
       </section>
 
-      {/* Keywords Section (Now below posts) */}
+      {/* Keywords Section */}
       <section className="container pb-16">
-        <h3 className="text-sm font-bold text-muted-foreground mb-4">관심 키워드</h3>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+          <h3 className="text-sm font-bold text-muted-foreground flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-primary" />
+            관심 키워드
+          </h3>
+          
+          {/* Keyword Search & Autocomplete */}
+          <div className="relative w-full md:w-64 flex items-center gap-2">
+            <div className="relative flex-1">
+              <input
+                type="text"
+                placeholder="키워드 검색..."
+                value={kwQuery}
+                onChange={(e) => setKwQuery(e.target.value)}
+                className="w-full h-9 px-3 rounded-xl border border-border bg-card text-xs font-semibold focus:outline-none focus:border-primary/50 transition-all"
+              />
+              {suggestions && suggestions.length > 0 && (
+                <div className="absolute z-50 top-10 left-0 w-full bg-card border border-border rounded-xl shadow-xl overflow-hidden animate-in fade-in zoom-in duration-200">
+                  {suggestions.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      onClick={() => {
+                        setSelectedKeyword(suggestion);
+                        setKwQuery("");
+                      }}
+                      className="w-full px-4 py-2 text-left text-xs font-bold hover:bg-muted transition-colors border-b border-border/50 last:border-0"
+                    >
+                      # {suggestion}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {selectedKeyword && (
+              <Button 
+                variant="ghost" 
+                size="sm" 
+                className="h-9 px-3 rounded-xl text-[10px] font-black bg-primary/5 text-primary hover:bg-primary/10"
+                onClick={() => setSelectedKeyword(undefined)}
+              >
+                필터 해제
+              </Button>
+            )}
+          </div>
+        </div>
+
         <div className="flex flex-wrap gap-2 mb-8">
           {displayKeywords.map((kw) => (
             <button
@@ -194,6 +245,11 @@ export default function Home() {
               # {kw}
             </button>
           ))}
+          {isAuthenticated && displayKeywords.length === 0 && !selectedKeyword && (
+            <p className="text-xs text-muted-foreground font-medium italic">
+              설정된 관심 키워드가 없습니다. 프로필에서 키워드를 설정해보세요!
+            </p>
+          )}
         </div>
 
         {/* Keyword Filtered / Recommended Posts Grid */}

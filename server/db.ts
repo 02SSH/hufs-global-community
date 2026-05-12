@@ -611,7 +611,34 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
     scored.sort((a, b) => b.score - a.score);
     return scored.slice(0, limit);
   } catch (error) {
-    console.warn("[Database] getRecommendedPosts 에러:", error);
+  }
+}
+
+// * 모든 게시글에서 고유한 키워드 목록을 가져오는 함수 (자동완성용)
+export async function getAllKeywords(query?: string) {
+  const db = await getDb();
+  if (!db) return [];
+
+  try {
+    const allPosts = await db.select({ keywords: posts.keywords }).from(posts);
+    const keywordSet = new Set<string>();
+    
+    allPosts.forEach((p) => {
+      if (p.keywords) {
+        try {
+          const kws: string[] = JSON.parse(p.keywords);
+          kws.forEach((kw) => {
+            if (!query || kw.toLowerCase().includes(query.toLowerCase())) {
+              keywordSet.add(kw);
+            }
+          });
+        } catch { /* ignore */ }
+      }
+    });
+    
+    return Array.from(keywordSet).slice(0, 10); // 최대 10개 제안
+  } catch (error) {
+    console.warn("[Database] getAllKeywords 실패:", error);
     return [];
   }
 }

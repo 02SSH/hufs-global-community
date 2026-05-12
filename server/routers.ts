@@ -271,6 +271,14 @@ export const appRouter = router({
       .query(async ({ input }) => {
         return getPostsByAuthor(input.authorId);
       }),
+      
+    // 전체 고유 키워드 조회 (자동완성용)
+    getAllKeywords: publicProcedure
+      .input(z.object({ query: z.string().optional() }))
+      .query(async ({ input }) => {
+        const { getAllKeywords } = await import("./db");
+        return getAllKeywords(input.query);
+      }),
   }),
 
   // [신청 관련 API]
