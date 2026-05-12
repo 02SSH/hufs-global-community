@@ -49,9 +49,9 @@ export default function Home() {
   );
 
   let displayKeywords = isAuthenticated ? [] : POPULAR_KEYWORDS;
-  if (isAuthenticated && profile?.keywords) {
+  if (isAuthenticated && profile?.profile?.keywords) {
     try {
-      const parsed = JSON.parse(profile.keywords);
+      const parsed = JSON.parse(profile.profile.keywords);
       if (Array.isArray(parsed)) {
         displayKeywords = parsed;
       }
@@ -185,8 +185,8 @@ export default function Home() {
 
       {/* Keywords Section */}
       <section className="container pb-16">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-          <h3 className="text-sm font-bold text-muted-foreground flex items-center gap-2">
+        <div className="flex flex-col md:flex-row md:items-center justify-start gap-6 mb-6">
+          <h3 className="text-sm font-bold text-muted-foreground flex items-center gap-2 flex-shrink-0">
             <Sparkles className="w-4 h-4 text-primary" />
             관심 키워드
           </h3>
