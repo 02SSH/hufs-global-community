@@ -230,15 +230,17 @@ export default function PostDetail() {
                 </h1>
                 
                 <div className="flex items-center justify-between py-4 border-b border-border">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center font-bold text-primary overflow-hidden border border-primary/20">
-                      {authorAvatarUrl ? <img src={authorAvatarUrl} className="w-full h-full object-cover" /> : (authorName?.[0] ?? "U")}
+                  <Link href={`/user/${post.authorId}`}>
+                    <div className="flex items-center gap-3 cursor-pointer group/author hover:opacity-80 transition-opacity">
+                      <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center font-bold text-primary overflow-hidden border border-primary/20">
+                        {authorAvatarUrl ? <img src={authorAvatarUrl} className="w-full h-full object-cover" /> : (authorName?.[0] ?? "U")}
+                      </div>
+                      <div>
+                        <p className="font-bold text-foreground leading-none mb-1 group-hover/author:text-primary transition-colors">{authorName ?? "익명"}</p>
+                        <p className="text-xs text-muted-foreground">{new Date(post.createdAt).toLocaleDateString("ko-KR")}</p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="font-bold text-foreground leading-none mb-1">{authorName ?? "익명"}</p>
-                      <p className="text-xs text-muted-foreground">{new Date(post.createdAt).toLocaleDateString("ko-KR")}</p>
-                    </div>
-                  </div>
+                  </Link>
                   
                   <div className="flex items-center gap-4 text-muted-foreground">
                     <button 
@@ -393,13 +395,17 @@ export default function PostDetail() {
                     commentList.filter(c => !c.comment.parentId).map(({ comment, authorName: cName, authorAvatarUrl: cAvatar }) => (
                       <div key={comment.id} className="group">
                         <div className="flex gap-4">
-                          <div className="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0 font-bold text-primary overflow-hidden border border-primary/5">
-                            {cAvatar ? <img src={cAvatar} className="w-full h-full object-cover" /> : (cName?.[0] ?? "U")}
-                          </div>
+                          <Link href={`/user/${comment.authorId}`}>
+                            <div className="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0 font-bold text-primary overflow-hidden border border-primary/5 cursor-pointer hover:opacity-80 transition-opacity">
+                              {cAvatar ? <img src={cAvatar} className="w-full h-full object-cover" /> : (cName?.[0] ?? "U")}
+                            </div>
+                          </Link>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between mb-1">
                               <div className="flex items-center gap-2">
-                                <span className="font-bold text-[15px] text-foreground">{cName ?? "익명"}</span>
+                                <Link href={`/user/${comment.authorId}`}>
+                                  <span className="font-bold text-[15px] text-foreground hover:text-primary transition-colors">{cName ?? "익명"}</span>
+                                </Link>
                                 <span className="text-[10px] text-muted-foreground font-medium opacity-70">{new Date(comment.createdAt).toLocaleString("ko-KR")}</span>
                               </div>
                               <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all transform translate-x-1 group-hover:translate-x-0">
@@ -413,23 +419,26 @@ export default function PostDetail() {
 
                             {/* 답글 리스트 */}
                             {commentList.filter(r => r.comment.parentId === comment.id).map(({ comment: reply, authorName: rName, authorAvatarUrl: rAvatar }) => (
-                              <div key={reply.id} className="mt-5 flex gap-3 pl-5 border-l-2 border-primary/10 bg-primary/[0.01] py-2 rounded-r-xl">
-                                <div className="w-8 h-8 rounded-lg bg-primary/5 flex items-center justify-center flex-shrink-0 font-bold text-primary text-[10px] overflow-hidden">
-                                  {rAvatar ? <img src={rAvatar} className="w-full h-full object-cover" /> : (rName?.[0] ?? "U")}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center justify-between mb-0.5">
-                                    <div className="flex items-center gap-2">
-                                      <span className="font-bold text-xs text-foreground/80">{rName ?? "익명"}</span>
-                                      <span className="text-[10px] text-muted-foreground font-medium opacity-60">{new Date(reply.createdAt).toLocaleString("ko-KR")}</span>
-                                    </div>
+                                  <Link href={`/user/${reply.authorId}`}>
+                                    <div className="flex gap-3 cursor-pointer hover:opacity-80 transition-opacity">
+                                      <div className="w-8 h-8 rounded-lg bg-primary/5 flex items-center justify-center flex-shrink-0 font-bold text-primary text-[10px] overflow-hidden">
+                                        {rAvatar ? <img src={rAvatar} className="w-full h-full object-cover" /> : (rName?.[0] ?? "U")}
+                                      </div>
+                                      <div className="flex-1 min-w-0">
+                                        <div className="flex items-center justify-between mb-0.5">
+                                          <div className="flex items-center gap-2">
+                                            <span className="font-bold text-xs text-foreground/80 hover:text-primary transition-colors">{rName ?? "익명"}</span>
+                                            <span className="text-[10px] text-muted-foreground font-medium opacity-60">{new Date(reply.createdAt).toLocaleString("ko-KR")}</span>
+                                          </div>
                                     {(reply.authorId === user?.id || isAdmin) && (
                                       <button className="text-destructive text-[10px] font-bold hover:underline opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => deleteCommentMutation.mutate({ id: reply.id })}>삭제</button>
                                     )}
                                   </div>
-                                  <p className="text-xs text-foreground/80 leading-relaxed font-medium">{reply.content}</p>
+                                        <p className="text-xs text-foreground/80 leading-relaxed font-medium">{reply.content}</p>
+                                      </div>
+                                    </div>
+                                  </Link>
                                 </div>
-                              </div>
                             ))}
                           </div>
                         </div>
@@ -509,20 +518,22 @@ export default function PostDetail() {
                 </div>
 
                 {/* 작성자 정보 카드 */}
-                <div className="bg-card rounded-3xl p-6 flex items-center gap-4 border border-border shadow-sm group hover:border-primary/30 transition-all">
-                  <div className="w-14 h-14 rounded-2xl bg-primary/5 flex items-center justify-center font-black text-primary text-2xl flex-shrink-0 overflow-hidden border border-primary/10 shadow-inner">
-                    {authorAvatarUrl ? <img src={authorAvatarUrl} className="w-full h-full object-cover" /> : (authorName?.[0] ?? "U")}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[10px] font-black text-primary uppercase tracking-tighter mb-0.5 opacity-60">글쓴이</p>
-                    <p className="font-black text-foreground text-lg truncate mb-1">{authorName ?? "익명"}</p>
-                    <div className="flex flex-wrap gap-1">
-                      {parsedAuthorKeywords.map((kw) => (
-                        <span key={kw} className="text-[9px] font-bold text-muted-foreground bg-muted px-1.5 py-0.5 rounded-lg border border-border/50 transition-colors group-hover:border-primary/20 group-hover:text-primary/70">#{kw}</span>
-                      ))}
+                <Link href={`/user/${post.authorId}`}>
+                  <div className="bg-card rounded-3xl p-6 flex items-center gap-4 border border-border shadow-sm group hover:border-primary/30 transition-all cursor-pointer">
+                    <div className="w-14 h-14 rounded-2xl bg-primary/5 flex items-center justify-center font-black text-primary text-2xl flex-shrink-0 overflow-hidden border border-primary/10 shadow-inner">
+                      {authorAvatarUrl ? <img src={authorAvatarUrl} className="w-full h-full object-cover" /> : (authorName?.[0] ?? "U")}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[10px] font-black text-primary uppercase tracking-tighter mb-0.5 opacity-60">글쓴이</p>
+                      <p className="font-black text-foreground text-lg truncate mb-1 group-hover:text-primary transition-colors">{authorName ?? "익명"}</p>
+                      <div className="flex flex-wrap gap-1">
+                        {parsedAuthorKeywords.map((kw) => (
+                          <span key={kw} className="text-[9px] font-bold text-muted-foreground bg-muted px-1.5 py-0.5 rounded-lg border border-border/50 transition-colors group-hover:border-primary/20 group-hover:text-primary/70">#{kw}</span>
+                        ))}
+                      </div>
                     </div>
                   </div>
-                </div>
+                </Link>
               </div>
             </div>
           </div>

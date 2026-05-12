@@ -264,6 +264,13 @@ export const appRouter = router({
     myBookmarks: protectedProcedure.query(async ({ ctx }) => {
       return getBookmarkedPosts(ctx.user.id);
     }),
+    
+    // 특정 작성자의 글 목록 조회
+    getByAuthorId: publicProcedure
+      .input(z.object({ authorId: z.number() }))
+      .query(async ({ input }) => {
+        return getPostsByAuthor(input.authorId);
+      }),
   }),
 
   // [신청 관련 API]

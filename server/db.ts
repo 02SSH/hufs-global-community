@@ -101,11 +101,21 @@ export async function deleteUser(id: number) {
 
 // ─── 프로필(Profiles) 관련 함수 ───────────────────────────────────────────────
 
-// * 특정 사용자의 프로필 정보를 조회하는 함수
+// * 특정 사용자의 프로필 정보를 조회하는 함수 (유저 정보 포함)
 export async function getProfileByUserId(userId: number) {
   const db = await getDb();
   if (!db) return undefined;
-  const result = await db.select().from(profiles).where(eq(profiles.userId, userId)).limit(1);
+  const result = await db
+    .select({
+      profile: profiles,
+      name: users.name,
+      avatarUrl: users.avatarUrl,
+      email: users.email,
+    })
+    .from(users)
+    .leftJoin(profiles, eq(users.id, profiles.userId))
+    .where(eq(users.id, userId))
+    .limit(1);
   return result.length > 0 ? result[0] : undefined;
 }
 

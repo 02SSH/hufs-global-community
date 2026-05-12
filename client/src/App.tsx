@@ -9,6 +9,7 @@ import Board from "./pages/Board";
 import PostDetail from "./pages/PostDetail";
 import PostForm from "./pages/PostForm";
 import Profile from "./pages/Profile";
+import UserProfile from "./pages/UserProfile";
 import MyPage from "./pages/MyPage";
 import Admin from "./pages/Admin";
 import Messages from "./pages/Messages";
@@ -22,6 +23,7 @@ function Router() {
       <Route path="/post/:id/edit" component={PostForm} />
       <Route path="/post/:id" component={PostDetail} />
       <Route path="/profile" component={Profile} />
+      <Route path="/user/:id" component={UserProfile} />
       <Route path="/mypage" component={MyPage} />
       <Route path="/admin" component={Admin} />
       <Route path="/messages" component={Messages} />

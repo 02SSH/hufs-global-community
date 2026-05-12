@@ -54,10 +54,11 @@ export default function Profile() {
 
   useEffect(() => {
     if (profile) {
-      setDepartment(profile.department ?? "");
-      setGrade((profile.grade as Grade) ?? "");
-      setBio(profile.bio ?? "");
-      try { setKeywords(JSON.parse(profile.keywords ?? "[]")); } catch { /* ignore */ }
+      const p = profile.profile;
+      setDepartment(p?.department ?? "");
+      setGrade((p?.grade as Grade) ?? "");
+      setBio(p?.bio ?? "");
+      try { setKeywords(JSON.parse(p?.keywords ?? "[]")); } catch { /* ignore */ }
     }
     if (user?.avatarUrl) {
       setAvatarUrl(user.avatarUrl);

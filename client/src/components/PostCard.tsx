@@ -9,6 +9,7 @@ interface PostCardProps {
   title: string;
   authorName?: string | null;
   authorAvatarUrl?: string | null;
+  authorId?: number | null;
   capacity: number;
   deadline?: Date | string | null;
   keywords?: string | null;
@@ -35,6 +36,7 @@ export default function PostCard({
   title,
   authorName,
   authorAvatarUrl,
+  authorId,
   capacity,
   deadline,
   keywords,
@@ -108,20 +110,31 @@ export default function PostCard({
 
         {/* Bottom row */}
         <div className="pt-4 border-t border-border flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-lg bg-muted flex items-center justify-center overflow-hidden border border-border">
-              {authorAvatarUrl ? (
-                <img src={authorAvatarUrl} className="w-full h-full object-cover" alt={authorName ?? "U"} />
-              ) : (
-                <span className="text-primary font-bold text-[10px]">
-                  {authorName?.[0] ?? "U"}
-                </span>
-              )}
+          <Link href={authorId ? `/user/${authorId}` : "#"}>
+            <div 
+              className="flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity"
+              onClick={(e) => {
+                if (authorId) {
+                  e.stopPropagation(); // Prevents navigating to the post detail
+                } else {
+                  e.preventDefault();
+                }
+              }}
+            >
+              <div className="w-6 h-6 rounded-lg bg-muted flex items-center justify-center overflow-hidden border border-border">
+                {authorAvatarUrl ? (
+                  <img src={authorAvatarUrl} className="w-full h-full object-cover" alt={authorName ?? "U"} />
+                ) : (
+                  <span className="text-primary font-bold text-[10px]">
+                    {authorName?.[0] ?? "U"}
+                  </span>
+                )}
+              </div>
+              <span className="text-xs font-bold text-foreground opacity-80">
+                {authorName ?? "익명"}
+              </span>
             </div>
-            <span className="text-xs font-bold text-foreground opacity-80">
-              {authorName ?? "익명"}
-            </span>
-          </div>
+          </Link>
 
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1 text-[11px] font-bold text-muted-foreground">

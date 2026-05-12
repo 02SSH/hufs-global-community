@@ -197,6 +197,7 @@ export default function Board() {
                   title={item.post.title}
                   authorName={item.authorName}
                   authorAvatarUrl={item.authorAvatarUrl}
+                  authorId={item.post.authorId}
                   capacity={item.post.capacity}
                   deadline={item.post.deadline}
                   keywords={item.post.keywords}
