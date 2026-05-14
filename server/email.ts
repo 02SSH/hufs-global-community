@@ -84,6 +84,30 @@ function getTransporter(): Transporter | null {
   return _transporter;
 }
 
+/** 이메일 발송 상태 조회 — 관리자 디버깅용 (routers.ts 에서 사용) */
+export async function getSmtpStatus(): Promise<{
+  configured: boolean;
+  ready: boolean;
+  error?: string;
+  method?: string;
+}> {
+  const resend = getResend();
+  if (resend) {
+    return { configured: true, ready: true, method: "resend" };
+  }
+  if (!isSmtpConfigured()) {
+    return { configured: false, ready: false };
+  }
+  const t = getTransporter();
+  if (!t) return { configured: true, ready: false };
+  try {
+    await t.verify();
+    return { configured: true, ready: true, method: "smtp" };
+  } catch (e) {
+    return { configured: true, ready: false, error: (e as Error).message };
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 발송
 // ─────────────────────────────────────────────────────────────────────────────
