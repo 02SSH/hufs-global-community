@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { Link, useLocation } from "wouter";
 import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert, MessageSquare, Search, UserX, AlertTriangle } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,6 +33,13 @@ export default function Navbar() {
   // 인증 정보 및 로그아웃 함수 가져오기
   const { user, isAuthenticated, logout } = useAuth();
   const [location] = useLocation();
+
+  const [withdrawConfirmText, setWithdrawConfirmText] = useState("");
+
+  const { data: userProfile } = trpc.profile.get.useQuery(undefined, {
+    enabled: isAuthenticated,
+    refetchInterval: 15000,
+  });
 
   const { data: unreadCount } = trpc.message.totalUnreadCount.useQuery(undefined, {
     enabled: isAuthenticated,
@@ -154,7 +163,7 @@ export default function Navbar() {
                     </DropdownMenuItem>
 
                     {/* 회원 탈퇴 버튼 (AlertDialog와 연동) */}
-                    <AlertDialog>
+                    <AlertDialog onOpenChange={(open) => !open && setWithdrawConfirmText("")}>
                       <AlertDialogTrigger asChild>
                         <DropdownMenuItem
                           onSelect={(e) => e.preventDefault()}
@@ -170,17 +179,30 @@ export default function Navbar() {
                             <AlertTriangle className="w-6 h-6 text-destructive" />
                             정말 탈퇴하시겠어요?
                           </AlertDialogTitle>
-                          <AlertDialogDescription className="text-muted-foreground pt-2">
-                            회원 탈퇴 시 작성하신 모집 글, 신청 내역, 프로필 정보가 모두 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.
-                          </AlertDialogDescription>
+                          <div className="text-muted-foreground pt-2 space-y-4">
+                            <p>회원 탈퇴 시 작성하신 모집 글, 신청 내역, 프로필 정보가 모두 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.</p>
+                            
+                            <div className="p-4 bg-destructive/5 rounded-2xl border border-destructive/10 space-y-3">
+                              <p className="text-sm font-bold text-destructive">
+                                탈퇴를 확인하려면 아래에 <span className="underline underline-offset-2">"탈퇴하기"</span>를 직접 입력해주세요.
+                              </p>
+                              <Input
+                                value={withdrawConfirmText}
+                                onChange={(e) => setWithdrawConfirmText(e.target.value)}
+                                placeholder="탈퇴하기"
+                                className="bg-card border-destructive/20 focus-visible:ring-destructive h-12 rounded-xl text-center font-black text-lg"
+                              />
+                            </div>
+                          </div>
                         </AlertDialogHeader>
                         <AlertDialogFooter className="gap-2 mt-4">
                           <AlertDialogCancel className="rounded-xl font-bold h-11">취소</AlertDialogCancel>
                           <AlertDialogAction
+                            disabled={withdrawConfirmText !== "탈퇴하기" || withdrawMutation.isPending}
                             onClick={() => withdrawMutation.mutate()}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90 rounded-xl font-black h-11 px-6 border-0"
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90 disabled:opacity-30 disabled:grayscale rounded-xl font-black h-11 px-6 border-0"
                           >
-                            탈퇴하기
+                            {withdrawMutation.isPending ? "처리 중..." : "탈퇴하기"}
                           </AlertDialogAction>
                         </AlertDialogFooter>
                       </AlertDialogContent>
