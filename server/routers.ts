@@ -172,6 +172,10 @@ export const appRouter = router({
           sort: z.enum(["latest", "deadline"]).optional(),
           limit: z.number().int().min(1).max(50).optional(),
           offset: z.number().int().min(0).optional(),
+          startDate: z.string().optional(),
+          endDate: z.string().optional(),
+          department: z.string().optional(),
+          sortBy: z.enum(["views", "recommended"]).optional(),
         })
       )
       .query(async ({ input }) => {
