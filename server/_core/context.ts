@@ -4,9 +4,7 @@ import { parse } from "cookie";
 import { jwtVerify } from "jose";
 import { COOKIE_NAME } from "@shared/const";
 import { getUserByOpenId } from "../db";
-
-const getJwtSecret = () =>
-  new TextEncoder().encode(process.env.JWT_SECRET || "dev_secret_key_change_me_in_prod");
+import { getJwtSecret } from "./env";
 
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
