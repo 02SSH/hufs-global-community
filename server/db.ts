@@ -1,4 +1,4 @@
-import { and, desc, eq, like, or, sql } from "drizzle-orm";
+import { and, desc, eq, like, or, sql, inArray, gte, lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import {
@@ -150,6 +150,11 @@ export async function listPosts(opts: {
   sort?: "latest" | "deadline";
   limit?: number;
   offset?: number;
+
+  startDate?: string;                   
+  endDate?: string;                     
+  department?: string;                   
+  sortBy?: "views" | "recommended"; 
 }) {
   const db = await getDb();
   if (!db) return [];
@@ -183,23 +188,50 @@ export async function listPosts(opts: {
       );
     }
 
+    // 작성 날짜 필터 
+    if (opts.startDate) {
+      const startDate = new Date(opts.startDate);
+      conditions.push(gte(posts.createdAt, startDate));
+    }
+    if (opts.endDate) {
+      const endDate = new Date(opts.endDate);
+      endDate.setDate(endDate.getDate() + 1); 
+      conditions.push(lt(posts.createdAt, endDate));
+    }
+
+    // 학과 필터 
+    if (opts.department) {
+      conditions.push(
+        inArray(
+          posts.authorId,
+          db.select({ userId: profiles.userId })
+            .from(profiles)
+            .where(eq(profiles.department, opts.department))
+        )
+      );
+    }
+
+    const orderByExpr =                          
+      opts.sortBy === "views"
+        ? desc(posts.viewCount)
+        : opts.sortBy === "recommended"
+        ? desc(sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`)
+        : opts.sort === "deadline"
+        ? sql`CASE WHEN ${posts.deadline} IS NULL THEN 1 ELSE 0 END, ${posts.deadline} ASC`
+        : desc(posts.createdAt);
+
     const query = db
       .select({
         post: posts,
         authorName: users.name,
         authorAvatarUrl: users.avatarUrl,
-        // 서브쿼리가 실패할 경우를 대비해 개별 컬럼은 sql로 처리하되 에러는 전체 캐치에서 처리됨
         likeCount: sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`,
         commentCount: sql<number>`(SELECT count(*)::int FROM comments WHERE comments."postId" = posts.id)`,
       })
       .from(posts)
       .leftJoin(users, eq(posts.authorId, users.id))
       .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(
-        opts.sort === "deadline"
-          ? sql`CASE WHEN ${posts.deadline} IS NULL THEN 1 ELSE 0 END, ${posts.deadline} ASC`
-          : desc(posts.createdAt)
-      )
+      .orderBy(orderByExpr)                      
       .limit(opts.limit ?? 20)
       .offset(opts.offset ?? 0);
 

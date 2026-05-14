@@ -62,22 +62,16 @@ export default function AdvancedSearchModal({
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [department, setDepartment] = useState<string>("전체");
-  const [sortBy, setSortBy] = useState<"views" | "recommended">("views");
+  const [sortBy, setSortBy] = useState<"views" | "recommended" | undefined>(undefined);
 
-  // 확인 버튼 클릭 시 - 현재 프론트만 작동
   const handleSearch = () => {
-    // 필터 값을 콘솔에 출력 (디버깅용)
-    console.log("Advanced search filters:", {
-      startDate,
-      endDate,
-      department,
+    onSearch({
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      department: department !== "전체" ? department : undefined,
       sortBy,
     });
-    
-    // 모달 닫기만 수행
     onOpenChange(false);
-    
-    // 백엔드 연동 시 여기에 API 호출 코드 추가 예정
   };
 
   // 초기화 버튼 클릭 시
@@ -85,7 +79,7 @@ export default function AdvancedSearchModal({
     setStartDate("");
     setEndDate("");
     setDepartment("전체");
-    setSortBy("views");
+    setSortBy(undefined);
   };
 
   return (
@@ -148,15 +142,16 @@ export default function AdvancedSearchModal({
               정렬기준
             </Label>
             <Select
-              value={sortBy}
+              value={sortBy ?? "none"}
               onValueChange={(value) =>
-                setSortBy(value as "views" | "recommended")
+                setSortBy((value || "none") as "views" | "recommended" | undefined)
               }
             >
               <SelectTrigger id="sort">
                 <SelectValue placeholder="정렬기준을 선택하세요" />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="none">선택하기</SelectItem>
                 <SelectItem value="views">조회순</SelectItem>
                 <SelectItem value="recommended">추천순</SelectItem>
               </SelectContent>

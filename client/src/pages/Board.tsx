@@ -35,6 +35,12 @@ export default function Board() {
   const [sort, setSort] = useState<SortType>("latest");
   const [statusFilter, setStatusFilter] = useState<StatusType | "전체">("모집중");
   const [advancedSearchOpen, setAdvancedSearchOpen] = useState(false);
+  const [advancedFilters, setAdvancedFilters] = useState<{
+    startDate?: string;
+    endDate?: string;
+    department?: string;
+    sortBy?: "views" | "recommended";
+  }>({});
 
   useEffect(() => {
     const params = new URLSearchParams(location.split("?")[1] ?? "");
@@ -50,6 +56,7 @@ export default function Board() {
     status: statusFilter === "전체" ? undefined : statusFilter,
     sort,
     limit: 24,
+    ...advancedFilters,
   });
 
   const handleSearch = (e: React.FormEvent) => {
@@ -166,10 +173,7 @@ export default function Board() {
         <AdvancedSearchModal
           open={advancedSearchOpen}
           onOpenChange={setAdvancedSearchOpen}
-          onSearch={(filters: AdvancedSearchFilters) => {
-            console.log("Advanced search filters applied:", filters);
-            // 나중에 백엔드 API에 필터 전달
-          }}
+          onSearch={setAdvancedFilters}
         />
 
         {/* Results */}
