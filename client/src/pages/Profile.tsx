@@ -49,6 +49,7 @@ export default function Profile() {
   const [showDeptSuggestions, setShowDeptSuggestions] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [selectedDeptIndex, setSelectedDeptIndex] = useState(-1);
 
   const { data: profile, isLoading } = trpc.profile.get.useQuery(undefined, {
     enabled: isAuthenticated,
@@ -147,6 +148,46 @@ export default function Profile() {
   );
 
   const isSetupMode = new URLSearchParams(window.location.search).get("setup") === "true";
+  const isFormValid = department && grade && bio && keywords.length > 0 && avatarUrl;
+
+  const handleDeptKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!showDeptSuggestions) return;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setSelectedDeptIndex((prev) => (prev < filteredDepts.length - 1 ? prev + 1 : prev));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setSelectedDeptIndex((prev) => (prev > 0 ? prev - 1 : prev));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (selectedDeptIndex >= 0 && filteredDepts[selectedDeptIndex]) {
+        setDepartment(filteredDepts[selectedDeptIndex]);
+        setDeptInput("");
+        setShowDeptSuggestions(false);
+        setSelectedDeptIndex(-1);
+      }
+    } else if (e.key === "Escape") {
+      setShowDeptSuggestions(false);
+      setSelectedDeptIndex(-1);
+    }
+  };
+
+  const handleKeywordKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addKeyword(keywordInput);
+    }
+  };
+
+  const handleFormKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && (e.target as HTMLElement).tagName !== "TEXTAREA") {
+      const target = e.target as HTMLElement;
+      if (target.id !== "keyword-input" && target.id !== "dept-input") {
+        e.preventDefault();
+      }
+    }
+  };
 
   return (
     <Layout>
@@ -188,7 +229,7 @@ export default function Profile() {
               ))}
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} className="space-y-6">
               {/* Name (readonly) */}
               <div className="space-y-2">
                 <Label className="font-semibold">이름</Label>
@@ -213,20 +254,25 @@ export default function Profile() {
                   <div className="absolute z-50 top-full left-0 right-0 mt-2 bg-card border border-border rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                     <div className="p-2 border-b border-border bg-muted/30">
                       <Input
+                        id="dept-input"
                         placeholder="학과 검색..."
                         value={deptInput}
-                        onChange={(e) => setDeptInput(e.target.value)}
+                        onChange={(e) => {
+                          setDeptInput(e.target.value);
+                          setSelectedDeptIndex(-1);
+                        }}
+                        onKeyDown={handleDeptKeyDown}
                         className="h-9 text-xs"
                         autoFocus
                         onClick={(e) => e.stopPropagation()}
                       />
                     </div>
                     <div className="max-h-60 overflow-y-auto">
-                      {DEPARTMENTS.filter(d => d.includes(deptInput)).map((d) => (
+                      {filteredDepts.map((d, index) => (
                         <button
                           key={d}
                           type="button"
-                          className={`w-full text-left px-4 py-3 text-sm hover:bg-muted transition-colors ${department === d ? "bg-primary/5 text-primary font-bold" : "text-foreground"}`}
+                          className={`w-full text-left px-4 py-3 text-sm hover:bg-muted transition-colors ${index === selectedDeptIndex ? "bg-primary/10 text-primary font-bold" : "text-foreground"}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             setDepartment(d);
@@ -237,7 +283,7 @@ export default function Profile() {
                           {d}
                         </button>
                       ))}
-                      {DEPARTMENTS.filter(d => d.includes(deptInput)).length === 0 && (
+                      {filteredDepts.length === 0 && (
                         <div className="px-4 py-8 text-center text-xs text-muted-foreground">
                           검색 결과가 없습니다.
                         </div>
@@ -324,21 +370,21 @@ export default function Profile() {
                   </div>
                 )}
 
-                <div className="flex gap-2">
+                <div className="relative">
                   <Input
+                    id="keyword-input"
+                    placeholder="관심 키워드 입력 (엔터로 추가)"
                     value={keywordInput}
                     onChange={(e) => setKeywordInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") { e.preventDefault(); addKeyword(keywordInput); }
-                    }}
-                    placeholder="키워드 입력 후 Enter"
-                    maxLength={30}
+                    onKeyDown={handleKeywordKeyDown}
+                    className="h-12 rounded-xl bg-muted/30 border-muted focus-visible:ring-primary/20 pr-12"
                     disabled={keywords.length >= 10}
                   />
                   <Button
                     type="button"
-                    variant="outline"
-                    size="icon"
+                    variant="ghost"
+                    size="sm"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 p-0 rounded-lg"
                     onClick={() => addKeyword(keywordInput)}
                     disabled={keywords.length >= 10}
                   >
@@ -362,7 +408,7 @@ export default function Profile() {
               </div>
 
               <div className="space-y-3">
-                <Button type="submit" disabled={upsertMutation.isPending} className="w-full font-bold" size="lg">
+                <Button type="submit" disabled={upsertMutation.isPending || !isFormValid} className="w-full font-bold" size="lg">
                   {upsertMutation.isPending ? "저장 중..." : (isSetupMode ? "시작하기" : "프로필 저장")}
                 </Button>
                 {isSetupMode && (
