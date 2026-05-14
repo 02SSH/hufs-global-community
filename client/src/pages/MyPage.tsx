@@ -20,21 +20,8 @@ import {
   Bookmark,
   Heart,
   Eye,
-  UserX,
-  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 
 const STATUS_CONFIG = {
   대기중: { label: "대기중", icon: Clock, color: "text-amber-600 bg-amber-50 border-amber-200" },
@@ -188,16 +175,6 @@ export default function MyPage() {
     );
   };
 
-  const withdrawMutation = trpc.auth.withdraw.useMutation({
-    onSuccess: () => {
-      toast.success("회원 탈퇴가 완료되었습니다. 그동안 이용해주셔서 감사합니다.");
-      window.location.href = "/";
-    },
-    onError: (err) => {
-      toast.error(err.message || "탈퇴 처리 중 오류가 발생했습니다.");
-    },
-  });
-
   return (
     <Layout>
       <div className="container py-8">
@@ -260,7 +237,7 @@ export default function MyPage() {
           ))}
         </div>
 
-        <div className="min-h-[400px] mb-12">
+        <div className="min-h-[400px]">
           {activeTab === "posts" && (
             <div className="space-y-4">
               {postsLoading ? [...Array(3)].map((_, i) => <div key={i} className="h-28 bg-muted/50 rounded-2xl animate-pulse" />) :
@@ -319,54 +296,6 @@ export default function MyPage() {
               )}
             </div>
           )}
-        </div>
-
-        {/* Danger Zone */}
-        <div className="pt-8 border-t border-border/50">
-          <div className="bg-destructive/5 rounded-3xl border border-destructive/10 p-6 sm:p-8">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-2xl bg-destructive/10 flex items-center justify-center flex-shrink-0 border border-destructive/20 text-destructive">
-                  <AlertTriangle className="w-6 h-6" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-black text-foreground mb-1">계정 관리</h2>
-                  <p className="text-sm text-muted-foreground max-w-md">
-                    회원 탈퇴 시 모든 활동 내역 및 데이터가 즉시 삭제되며 복구할 수 없습니다. 신중하게 결정해 주세요.
-                  </p>
-                </div>
-              </div>
-              
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="outline" className="text-destructive border-destructive/30 hover:bg-destructive hover:text-destructive-foreground font-black rounded-2xl px-6 h-12 transition-all">
-                    <UserX className="w-4 h-4 mr-2" />
-                    회원 탈퇴
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent className="rounded-3xl border-destructive/20 shadow-2xl">
-                  <AlertDialogHeader>
-                    <AlertDialogTitle className="text-2xl font-black text-foreground flex items-center gap-2">
-                      <AlertTriangle className="w-6 h-6 text-destructive" />
-                      정말 탈퇴하시겠어요?
-                    </AlertDialogTitle>
-                    <AlertDialogDescription className="text-muted-foreground pt-2">
-                      회원 탈퇴 시 작성하신 모집 글, 신청 내역, 프로필 정보가 모두 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter className="gap-2 mt-4">
-                    <AlertDialogCancel className="rounded-xl font-bold h-11">취소</AlertDialogCancel>
-                    <AlertDialogAction
-                      onClick={() => withdrawMutation.mutate()}
-                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90 rounded-xl font-black h-11 px-6"
-                    >
-                      탈퇴하기
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </div>
-          </div>
         </div>
       </div>
     </Layout>

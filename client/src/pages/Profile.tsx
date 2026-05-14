@@ -9,7 +9,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { toast } from "sonner";
 import { Plus, X, User, Sparkles, Camera, Loader2 } from "lucide-react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 
 type Grade = "1" | "2" | "3" | "4" | "대학원";
 
@@ -38,6 +38,7 @@ const KEYWORD_SUGGESTIONS = [
 export default function Profile() {
   const { user, isAuthenticated } = useAuth();
   const utils = trpc.useUtils();
+  const [, setLocation] = useLocation();
 
   const [department, setDepartment] = useState("");
   const [grade, setGrade] = useState<Grade | "">("");
@@ -71,6 +72,7 @@ export default function Profile() {
       toast.success("프로필이 저장되었습니다!");
       utils.profile.get.invalidate();
       utils.auth.me.invalidate();
+      setLocation("/");
     },
     onError: (err) => toast.error(err.message || "저장에 실패했습니다."),
   });

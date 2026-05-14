@@ -10,8 +10,20 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Link, useLocation } from "wouter";
-import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert, MessageSquare, Search} from "lucide-react";
+import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert, MessageSquare, Search, UserX, AlertTriangle } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 // * [네비게이션 바 컴포넌트]
 // * 화면 상단에 항상 고정되어 서비스 로고, 새 글 쓰기, 사용자 메뉴 등을 제공합니다.
@@ -23,6 +35,16 @@ export default function Navbar() {
   const { data: unreadCount } = trpc.message.totalUnreadCount.useQuery(undefined, {
     enabled: isAuthenticated,
     refetchInterval: 15000,
+  });
+
+  const withdrawMutation = trpc.auth.withdraw.useMutation({
+    onSuccess: () => {
+      toast.success("회원 탈퇴가 완료되었습니다. 그동안 이용해주셔서 감사합니다.");
+      window.location.href = "/";
+    },
+    onError: (err) => {
+      toast.error(err.message || "탈퇴 처리 중 오류가 발생했습니다.");
+    },
   });
 
   return (
@@ -125,11 +147,44 @@ export default function Navbar() {
                     {/* 로그아웃 버튼 */}
                     <DropdownMenuItem
                       onClick={() => logout()}
-                      className="text-destructive focus:text-destructive flex items-center gap-2"
+                      className="text-destructive focus:text-destructive flex items-center gap-2 cursor-pointer"
                     >
                       <LogOut className="w-4 h-4" />
                       로그아웃
                     </DropdownMenuItem>
+
+                    {/* 회원 탈퇴 버튼 (AlertDialog와 연동) */}
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <DropdownMenuItem
+                          onSelect={(e) => e.preventDefault()}
+                          className="text-muted-foreground hover:text-destructive focus:text-destructive flex items-center gap-2 cursor-pointer"
+                        >
+                          <UserX className="w-4 h-4" />
+                          회원 탈퇴
+                        </DropdownMenuItem>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent className="rounded-3xl border-destructive/20 shadow-2xl">
+                        <AlertDialogHeader>
+                          <AlertDialogTitle className="text-2xl font-black text-foreground flex items-center gap-2">
+                            <AlertTriangle className="w-6 h-6 text-destructive" />
+                            정말 탈퇴하시겠어요?
+                          </AlertDialogTitle>
+                          <AlertDialogDescription className="text-muted-foreground pt-2">
+                            회원 탈퇴 시 작성하신 모집 글, 신청 내역, 프로필 정보가 모두 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter className="gap-2 mt-4">
+                          <AlertDialogCancel className="rounded-xl font-bold h-11">취소</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => withdrawMutation.mutate()}
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90 rounded-xl font-black h-11 px-6 border-0"
+                          >
+                            탈퇴하기
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </>
