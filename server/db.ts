@@ -7,6 +7,7 @@ import {
   InsertPost,
   InsertProfile,
   InsertUser,
+  User,
   Post,
   applications,
   posts,
@@ -20,6 +21,13 @@ import {
   bookmarks,
   Comment,
   InsertComment,
+  emailVerifications,
+  EmailVerification,
+  verificationTokens,
+  VerificationToken,
+  departments,
+  Department,
+  auditLog,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -145,29 +153,50 @@ export async function getProfileByUserId(userId: number) {
 }
 
 // * 프로필 정보를 생성하거나 업데이트하는 함수
-export async function upsertProfile(data: InsertProfile & { avatarUrl?: string | null }) {
+/**
+ * 프로필 upsert.
+ *
+ * 정책 (Step 6-a):
+ *   - 학과 정보의 정식 소유자는 `users.departmentId` (departments FK).
+ *   - `profiles.department` 자유문자열은 @deprecated — 더 이상 입력 받지 않으며
+ *     호환을 위해 NULL 로 정리한다.
+ *   - departmentId, avatarUrl 은 users 테이블로 이관되어 업데이트된다.
+ */
+export async function upsertProfile(
+  data: InsertProfile & {
+    avatarUrl?: string | null;
+    departmentId?: number | null;
+  }
+) {
   const db = await getDb();
   if (!db) throw new Error("DB 사용 불가능");
 
-  const { avatarUrl, ...profileData } = data;
+  const { avatarUrl, departmentId, ...profileData } = data;
 
-  // 1. 프로필 정보 업데이트
+  // 1. 프로필 정보 업데이트 — department 자유문자열은 항상 NULL 로 정리
+  const profileValues = {
+    ...profileData,
+    department: null,
+  };
   await db
     .insert(profiles)
-    .values(profileData)
+    .values(profileValues)
     .onConflictDoUpdate({
       target: profiles.userId,
       set: {
-        department: profileData.department,
+        department: null,
         grade: profileData.grade,
         bio: profileData.bio,
         keywords: profileData.keywords,
       },
     });
 
-  // 2. 아바타 URL이 제공된 경우 유저 정보 업데이트
-  if (avatarUrl !== undefined) {
-    await db.update(users).set({ avatarUrl }).where(eq(users.id, data.userId));
+  // 2. users 테이블에 avatarUrl / departmentId 반영 (제공된 경우에만)
+  const userUpdate: Partial<typeof users.$inferInsert> = {};
+  if (avatarUrl !== undefined) userUpdate.avatarUrl = avatarUrl;
+  if (departmentId !== undefined) userUpdate.departmentId = departmentId;
+  if (Object.keys(userUpdate).length > 0) {
+    await db.update(users).set(userUpdate).where(eq(users.id, data.userId));
   }
 
   return getProfileByUserId(data.userId);
@@ -291,8 +320,13 @@ export async function listPosts(opts: {
   } catch (error) {
     console.warn("[Database] listPosts 쿼리 실패 (테이블 부재 가능성):", error);
     try {
+      // fallback 도 메인 select 와 동일한 컬럼 셋을 가져야 union 타입이 좁아지지 않음
       const fallbackQuery = db
-        .select({ post: posts, authorName: users.name })
+        .select({
+          post: posts,
+          authorName: users.name,
+          authorAvatarUrl: users.avatarUrl,
+        })
         .from(posts)
         .leftJoin(users, eq(posts.authorId, users.id))
         .where(conditions.length > 0 ? and(...conditions) : undefined)
@@ -636,22 +670,34 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
         or(sql`${posts.deadline} IS NULL`, sql`${posts.deadline} > NOW()`)
       ));
 
-    if (!profile?.keywords) {
+    // main 의 새 반환 구조: { profile: { keywords, ... } | null, name, avatarUrl, email }
+    const profileKeywords = profile?.profile?.keywords;
+    if (!profileKeywords) {
       const result = await baseQuery.orderBy(desc(posts.createdAt)).limit(limit);
       return result.map(r => ({ ...r, likeCount: Number(r.likeCount || 0), commentCount: Number(r.commentCount || 0) }));
     }
 
     let userKeywords: string[] = [];
-    try { userKeywords = JSON.parse(profile.keywords); } catch { userKeywords = []; }
+    try { userKeywords = JSON.parse(profileKeywords); } catch { userKeywords = []; }
 
     if (userKeywords.length === 0) {
       const result = await baseQuery.orderBy(desc(posts.createdAt)).limit(limit);
       return result.map(r => ({ ...r, likeCount: Number(r.likeCount || 0), commentCount: Number(r.commentCount || 0) }));
     }
 
-    // 키워드 매칭
+    // 키워드 매칭 — drizzle 은 같은 쿼리에 .where 를 두 번 못 붙이므로
+    // 새 쿼리를 처음부터 키워드 조건 포함해 만든다.
     const keywordConditions = userKeywords.map((kw) => like(posts.keywords, `%${kw}%`));
-    const allPosts = await baseQuery
+    const allPosts = await db
+      .select({
+        post: posts,
+        authorName: users.name,
+        authorAvatarUrl: users.avatarUrl,
+        likeCount: sql<number>`(SELECT count(*)::int FROM likes WHERE likes."postId" = posts.id)`,
+        commentCount: sql<number>`(SELECT count(*)::int FROM comments WHERE comments."postId" = posts.id)`,
+      })
+      .from(posts)
+      .leftJoin(users, eq(posts.authorId, users.id))
       .where(and(
         eq(posts.status, "모집중"),
         or(sql`${posts.deadline} IS NULL`, sql`${posts.deadline} > NOW()`),
@@ -845,5 +891,282 @@ export async function getTotalUnreadCount(userId: number) {
     .from(messages)
     .where(and(eq(messages.receiverId, userId), eq(messages.isRead, 0)));
   return Number(result[0]?.count || 0);
+}
+
+// ─── 이메일 인증(EmailVerifications) 관련 함수 ─────────────────────────────────
+
+/**
+ * 학교 이메일이 이미 다른 사용자에게 인증된 적 있는지 확인.
+ * 같은 이메일이 두 카카오 계정에 묶이지 않도록 회원가입 흐름에서 사전 차단.
+ */
+export async function getUserByVerifiedEmail(email: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select()
+    .from(users)
+    .where(eq(users.verifiedEmail, email))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/**
+ * 신규 인증 코드 row 를 생성한다.
+ * 동일 사용자가 새 코드를 요청하면 이전 미사용 row 는 그대로 두고 새 row 가 생긴다.
+ * 검증 시 항상 "가장 최근 verifiedAt=null row" 만 비교 대상이 된다.
+ */
+export async function createEmailVerification(input: {
+  userId: number;
+  email: string;
+  codeHash: string;
+  expiresAt: Date;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}): Promise<EmailVerification | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .insert(emailVerifications)
+    .values({
+      userId: input.userId,
+      email: input.email,
+      codeHash: input.codeHash,
+      expiresAt: input.expiresAt,
+      ipAddress: input.ipAddress ?? null,
+      userAgent: input.userAgent ?? null,
+    })
+    .returning();
+  return rows[0] ?? null;
+}
+
+/**
+ * 검증 대상이 되는 가장 최근 row 1건을 조회한다.
+ *   - 같은 (userId, email) 조합 안에서
+ *   - verifiedAt IS NULL 인 것 중
+ *   - createdAt DESC 1건
+ */
+export async function getLatestPendingVerification(
+  userId: number,
+  email: string
+): Promise<EmailVerification | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select()
+    .from(emailVerifications)
+    .where(
+      and(
+        eq(emailVerifications.userId, userId),
+        eq(emailVerifications.email, email),
+        sql`${emailVerifications.verifiedAt} IS NULL`
+      )
+    )
+    .orderBy(desc(emailVerifications.createdAt))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** attempts 카운터를 1 증가시키고 새 값을 반환한다. */
+export async function incrementVerificationAttempts(
+  id: number
+): Promise<number> {
+  const db = await getDb();
+  if (!db) return 0;
+  const rows = await db
+    .update(emailVerifications)
+    .set({ attempts: sql`${emailVerifications.attempts} + 1` })
+    .where(eq(emailVerifications.id, id))
+    .returning({ attempts: emailVerifications.attempts });
+  return Number(rows[0]?.attempts ?? 0);
+}
+
+/** 검증 성공 마킹. verifiedAt 을 now() 로 설정. */
+export async function markVerificationSucceeded(id: number): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(emailVerifications)
+    .set({ verifiedAt: new Date() })
+    .where(eq(emailVerifications.id, id));
+}
+
+// ─── 검증 토큰(VerificationTokens) 관련 함수 ──────────────────────────────────
+
+/** 검증 토큰 DB row INSERT — JWT 발급과 같은 jti 로 동기화되어 1회용 추적이 가능. */
+export async function createVerificationTokenRow(input: {
+  jti: string;
+  userId: number;
+  purpose: "school_email";
+  verificationId: number;
+  expiresAt: Date;
+}): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(verificationTokens).values({
+    jti: input.jti,
+    userId: input.userId,
+    purpose: input.purpose,
+    verificationId: input.verificationId,
+    expiresAt: input.expiresAt,
+  });
+}
+
+/** jti 로 검증 토큰 row 조회. */
+export async function getVerificationTokenByJti(
+  jti: string
+): Promise<VerificationToken | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select()
+    .from(verificationTokens)
+    .where(eq(verificationTokens.jti, jti))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+// ─── 감사 로그(AuditLog) ──────────────────────────────────────────────────────
+
+/**
+ * 감사 로그 INSERT. 실패해도 비즈니스 로직에 영향 주지 않도록 호출자에서
+ * Promise 를 await 하지 말고 fire-and-forget 으로 쓸 수 있게 설계되어 있다.
+ * 단 console.error 로 흔적은 남긴다.
+ */
+export async function insertAuditLog(input: {
+  userId?: number | null;
+  action: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  metadata?: Record<string, unknown> | null;
+}): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  try {
+    await db.insert(auditLog).values({
+      userId: input.userId ?? null,
+      action: input.action,
+      ipAddress: input.ipAddress ?? null,
+      userAgent: input.userAgent ?? null,
+      metadata: input.metadata ? JSON.stringify(input.metadata) : null,
+    });
+  } catch (e) {
+    console.error(`[auditLog] insert failed for action=${input.action}:`, e);
+  }
+}
+
+// ─── 학과(Departments) 관련 함수 ───────────────────────────────────────────────
+
+/** 학과 전체 목록 — 회원가입 폼/프로필 폼에서 사용. */
+export async function listDepartments(): Promise<Department[]> {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(departments).orderBy(departments.id);
+}
+
+/** 학과 단건 조회 (FK 검증용). */
+export async function getDepartmentById(id: number): Promise<Department | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select()
+    .from(departments)
+    .where(eq(departments.id, id))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+// ─── 회원가입 완료 — 모든 작업을 한 트랜잭션으로 ──────────────────────────────
+
+/**
+ * Step 4-a 의 핵심 — 검증 토큰의 1회용 보장, 학번 중복 방어, status 전환을
+ * 모두 한 트랜잭션 안에서 처리한다.
+ *
+ * 입력의 jti / verificationId / userId 는 호출자(라우터)가 이미 JWT 로 검증
+ * 한 값이어야 한다.
+ *
+ * 충돌 시 throw 되는 에러 코드 (호출자가 분기 처리):
+ *   - "TOKEN_REUSE"                — 같은 jti 가 이미 소비됨
+ *   - "TOKEN_NOT_FOUND"            — jti 가 DB 에 없음 (위조 의심)
+ *   - "STUDENT_ID_TAKEN"           — 학번이 이미 다른 계정에 등록됨
+ *   - "VERIFIED_EMAIL_TAKEN"       — 학교 이메일이 이미 다른 계정에 등록됨
+ *   - "DB_UNAVAILABLE"             — DB 연결 불가
+ */
+export async function completeRegistrationTx(input: {
+  jti: string;
+  userId: number;
+  email: string;
+  verificationId: number;
+  realName: string;
+  studentId: string;
+  admissionYear: number;
+  departmentId: number;
+}): Promise<{ user: User }> {
+  const db = await getDb();
+  if (!db) throw new Error("DB_UNAVAILABLE");
+
+  return db.transaction(async (tx) => {
+    // 1) 검증 토큰 row 조회 + 1회용 보장
+    const tokRows = await tx
+      .select()
+      .from(verificationTokens)
+      .where(eq(verificationTokens.jti, input.jti))
+      .limit(1);
+    const tokRow = tokRows[0];
+    if (!tokRow) throw new Error("TOKEN_NOT_FOUND");
+    if (tokRow.consumedAt) throw new Error("TOKEN_REUSE");
+    if (tokRow.userId !== input.userId) throw new Error("TOKEN_USER_MISMATCH");
+    if (tokRow.verificationId !== input.verificationId)
+      throw new Error("TOKEN_VERIFICATION_MISMATCH");
+
+    // 2) 학번 중복 확인 (partial unique 가 있지만 명시 에러 메시지를 위해 사전 체크)
+    const sidRows = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.studentId, input.studentId))
+      .limit(1);
+    if (sidRows[0] && sidRows[0].id !== input.userId) {
+      throw new Error("STUDENT_ID_TAKEN");
+    }
+
+    // 3) 학교 이메일 중복 확인
+    const veRows = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.verifiedEmail, input.email))
+      .limit(1);
+    if (veRows[0] && veRows[0].id !== input.userId) {
+      throw new Error("VERIFIED_EMAIL_TAKEN");
+    }
+
+    // 4) 검증 토큰 consume
+    await tx
+      .update(verificationTokens)
+      .set({ consumedAt: new Date() })
+      .where(eq(verificationTokens.jti, input.jti));
+
+    // 5) emailVerifications consume (같은 row 두 번 사용 방지)
+    await tx
+      .update(emailVerifications)
+      .set({ consumedAt: new Date() })
+      .where(eq(emailVerifications.id, input.verificationId));
+
+    // 6) users 업데이트 → status='verified'
+    const updated = await tx
+      .update(users)
+      .set({
+        realName: input.realName,
+        studentId: input.studentId,
+        admissionYear: input.admissionYear,
+        departmentId: input.departmentId,
+        verifiedEmail: input.email,
+        status: "verified",
+      })
+      .where(eq(users.id, input.userId))
+      .returning();
+
+    if (!updated[0]) throw new Error("USER_NOT_FOUND");
+
+    return { user: updated[0] };
+  });
 }
 

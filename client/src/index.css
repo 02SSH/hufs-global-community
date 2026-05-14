@@ -1,6 +1,8 @@
+/* 외부 URL @import 는 CSS 표준상 다른 모든 rules 보다 먼저 와야 함.
+   tailwindcss / tw-animate-css 가 빌드 시 rules 로 변환되어 그 뒤에 오면 경고 발생. */
+@import url('https://cdn.jsdelivr.net/gh/sunnvest/suite@2.1/fonts/variable/woff2/SUITE-Variable.css');
 @import "tailwindcss";
 @import "tw-animate-css";
-@import url('https://cdn.jsdelivr.net/gh/sunnvest/suite@2.1/fonts/variable/woff2/SUITE-Variable.css');
 
 @custom-variant dark (&:is(.dark *));
 

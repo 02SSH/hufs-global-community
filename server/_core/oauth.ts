@@ -3,16 +3,14 @@ import type { Express, Request, Response } from "express";
 import * as db from "../db";
 import { getSessionCookieOptions } from "./cookies";
 import { SignJWT } from "jose";
+import { getJwtSecret } from "./env";
+import { AuditAction, logAuditFromReq } from "./audit";
 
 // * 쿼리 파라미터에서 특정 키의 값을 안전하게 가져오는 함수
 function getQueryParam(req: Request, key: string): string | undefined {
   const value = req.query[key];
   return typeof value === "string" ? value : undefined;
 }
-
-// * JWT 서명에 사용될 비밀 키를 가져오는 함수
-const getJwtSecret = () =>
-  new TextEncoder().encode(process.env.JWT_SECRET || "dev_secret_key_change_me_in_prod");
 
 // * [카카오 로그인 라우터 등록]
 // * 카카오 인증 서버로부터 리다이렉트되는 콜백 주소를 처리합니다.
@@ -52,7 +50,13 @@ export function registerOAuthRoutes(app: Express) {
       if (!tokenRes.ok) {
         const errJson = await tokenRes.text();
         console.error("카카오 토큰 에러:", errJson);
-        res.redirect(302, "/?error=oauth_failed");
+        logAuditFromReq(req, {
+          action: AuditAction.LOGIN_KAKAO_FAILED,
+          metadata: { reason: "kakao_token_exchange_failed", error: errJson },
+        });
+        const frontendUrl =
+          process.env.NODE_ENV === "development" ? "http://localhost:5173" : "";
+        res.redirect(302, `${frontendUrl}/?error=oauth_failed`);
         return;
       }
       
@@ -75,6 +79,8 @@ export function registerOAuthRoutes(app: Express) {
       const email = userData.kakao_account?.email || null;
 
       // 3. [DB 저장] 사용자 정보를 DB에 생성하거나 업데이트
+      //    신규 사용자라면 schema 의 default 로 status='pending' 이 자동 적용됨.
+      //    기존 사용자의 status 는 upsertUser 가 건드리지 않으므로 그대로 유지됨.
       await db.upsertUser({
         openId,
         name: nickname,
@@ -95,21 +101,49 @@ export function registerOAuthRoutes(app: Express) {
       const cookieOptions = getSessionCookieOptions(req);
       res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
 
-      // 6. [신규 유저 확인] 프로필이 없으면 프로필 설정 페이지로 리다이렉트
+      // 6. [가입 상태 + 프로필 설정 여부 기반 리다이렉트]
+      //    PENDING                                   → /onboarding/email   (학교 이메일 인증 미완료)
+      //    VERIFIED + 프로필 미설정                  → /profile?setup=true (선택 정보 입력 유도)
+      //    VERIFIED + 프로필 설정됨                  → /                   (메인)
+      //    DISABLED                                  → /?error=account_disabled
       const user = await db.getUserByOpenId(openId);
-      let redirectPath = "/";
-      if (user) {
-        const profile = await db.getProfileByUserId(user.id);
-        if (!profile || !profile.profile) {
-          redirectPath = "/profile?setup=true";
+      const frontendUrl = process.env.NODE_ENV === "development" ? "http://localhost:5173" : "";
+
+      let destination = "/";
+      if (!user) {
+        destination = "/?error=user_not_found";
+      } else if (user.status === "disabled") {
+        res.clearCookie(COOKIE_NAME, cookieOptions);
+        destination = "/?error=account_disabled";
+        logAuditFromReq(req, {
+          userId: user.id,
+          action: AuditAction.LOGIN_KAKAO_FAILED,
+          metadata: { reason: "account_disabled" },
+        });
+      } else {
+        logAuditFromReq(req, {
+          userId: user.id,
+          action: AuditAction.LOGIN_KAKAO,
+          metadata: { status: user.status, loginMethod: "kakao" },
+        });
+        if (user.status === "pending") {
+          destination = "/onboarding/email";
+        } else {
+          // verified — 프로필이 비어있으면 setup 페이지로 유도
+          const profile = await db.getProfileByUserId(user.id);
+          if (!profile || !profile.profile) {
+            destination = "/profile?setup=true";
+          }
         }
       }
 
-      // 개발 환경과 운영 환경에 맞춰 메인 페이지로 이동
-      const frontendUrl = process.env.NODE_ENV === "development" ? "http://localhost:5173" : "";
-      res.redirect(302, `${frontendUrl}${redirectPath}`);
+      res.redirect(302, `${frontendUrl}${destination}`);
     } catch (error) {
       console.error("[OAuth] 콜백 처리 실패:", error);
+      logAuditFromReq(req, {
+        action: AuditAction.LOGIN_KAKAO_FAILED,
+        metadata: { reason: "callback_exception", error: String(error) },
+      });
       const frontendUrl = process.env.NODE_ENV === "development" ? "http://localhost:5173" : "";
       res.redirect(302, `${frontendUrl}/?error=oauth_failed`);
     }

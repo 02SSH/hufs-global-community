@@ -181,9 +181,9 @@ export default function PostDetail() {
   const deadlineDate = post.deadline ? new Date(post.deadline) : null;
   const isExpired = deadlineDate ? deadlineDate < now : false;
   
-  let displayStatus = isExpired ? "마감" : post.status;
+  let displayStatus: "모집중" | "마감" | "마감임박" = isExpired ? "마감" : post.status;
   const SIX_HOURS = 6 * 60 * 60 * 1000;
-  
+
   if (displayStatus === "모집중" && deadlineDate) {
     const diff = deadlineDate.getTime() - now.getTime();
     if (diff > 0 && diff <= SIX_HOURS) {
