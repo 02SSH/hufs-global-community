@@ -69,11 +69,15 @@ export default function PostCard({
         {/* Top row */}
         <div className="flex items-center justify-between">
           <div className="flex flex-col gap-0.5">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+            <span className={`text-[10px] font-black px-2 py-0.5 rounded-md border w-fit ${
+              category === "동아리" ? "bg-indigo-50 text-indigo-600 border-indigo-100" :
+              category === "학회" ? "bg-emerald-50 text-emerald-600 border-emerald-100" :
+              "bg-amber-50 text-amber-600 border-amber-100"
+            }`}>
               {category}
             </span>
             {deadlineDate && (
-              <span className="text-[10px] text-muted-foreground font-medium">
+              <span className="text-[10px] text-muted-foreground font-medium mt-1">
                 {deadlineDate.getMonth() + 1}월 {deadlineDate.getDate()}일 {deadlineDate.getHours().toString().padStart(2, '0')}:{deadlineDate.getMinutes().toString().padStart(2, '0')} 마감
               </span>
             )}
