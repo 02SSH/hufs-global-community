@@ -9,6 +9,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { toast } from "sonner";
 import { Plus, X, User, Sparkles, Camera, Loader2 } from "lucide-react";
+import { Link } from "wouter";
 
 type Grade = "1" | "2" | "3" | "4" | "대학원";
 
@@ -143,6 +144,8 @@ export default function Profile() {
     (d) => d.toLowerCase().includes(deptInput.toLowerCase()) && d !== department
   );
 
+  const isSetupMode = new URLSearchParams(window.location.search).get("setup") === "true";
+
   return (
     <Layout>
       <div className="container py-8">
@@ -165,9 +168,13 @@ export default function Profile() {
               </label>
             </div>
             <div className="text-center">
-              <h1 className="text-3xl font-black text-foreground">프로필 설정</h1>
-              <p className="text-muted-foreground font-light text-sm">
-                {user?.name}님의 프로필을 작성하면 맞춤 추천을 받을 수 있어요
+              <h1 className="text-3xl font-black text-foreground">
+                {isSetupMode ? "반가워요! 👋" : "프로필 설정"}
+              </h1>
+              <p className="text-muted-foreground font-light text-sm mt-1">
+                {isSetupMode 
+                  ? `${user?.name}님, 활동을 시작하기 전에 프로필을 완성해볼까요?`
+                  : `${user?.name}님의 프로필을 작성하면 맞춤 추천을 받을 수 있어요`}
               </p>
             </div>
           </div>
@@ -352,9 +359,18 @@ export default function Profile() {
                 </div>
               </div>
 
-              <Button type="submit" disabled={upsertMutation.isPending} className="w-full font-bold" size="lg">
-                {upsertMutation.isPending ? "저장 중..." : "프로필 저장"}
-              </Button>
+              <div className="space-y-3">
+                <Button type="submit" disabled={upsertMutation.isPending} className="w-full font-bold" size="lg">
+                  {upsertMutation.isPending ? "저장 중..." : (isSetupMode ? "시작하기" : "프로필 저장")}
+                </Button>
+                {isSetupMode && (
+                  <div className="text-center">
+                    <Link href="/" className="text-sm text-muted-foreground hover:text-primary transition-colors">
+                      나중에 할게요
+                    </Link>
+                  </div>
+                )}
+              </div>
             </form>
           )}
         </div>

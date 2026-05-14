@@ -95,9 +95,19 @@ export function registerOAuthRoutes(app: Express) {
       const cookieOptions = getSessionCookieOptions(req);
       res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
 
+      // 6. [신규 유저 확인] 프로필이 없으면 프로필 설정 페이지로 리다이렉트
+      const user = await db.getUserByOpenId(openId);
+      let redirectPath = "/";
+      if (user) {
+        const profile = await db.getProfileByUserId(user.id);
+        if (!profile || !profile.profile) {
+          redirectPath = "/profile?setup=true";
+        }
+      }
+
       // 개발 환경과 운영 환경에 맞춰 메인 페이지로 이동
       const frontendUrl = process.env.NODE_ENV === "development" ? "http://localhost:5173" : "";
-      res.redirect(302, `${frontendUrl}/`);
+      res.redirect(302, `${frontendUrl}${redirectPath}`);
     } catch (error) {
       console.error("[OAuth] 콜백 처리 실패:", error);
       const frontendUrl = process.env.NODE_ENV === "development" ? "http://localhost:5173" : "";

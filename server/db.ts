@@ -92,10 +92,35 @@ export async function getAllUsers() {
   return db.select().from(users).orderBy(desc(users.createdAt));
 }
 
-// * 특정 ID의 사용자를 삭제하는 함수
+// * 특정 ID의 사용자를 삭제하는 함수 (연관 데이터 포함)
 export async function deleteUser(id: number) {
   const db = await getDb();
   if (!db) throw new Error("DB 사용 불가능");
+
+  // 1. 프로필 삭제
+  await db.delete(profiles).where(eq(profiles.userId, id));
+  
+  // 2. 게시글 삭제 (게시글에 달린 댓글, 좋아요 등은 별도 처리가 필요할 수 있으나, 
+  // 여기서는 사용자가 작성한 게시글만 삭제함. 게시글 삭제 시 게시글 ID를 참조하는 다른 테이블들도 정리)
+  const userPosts = await db.select({ id: posts.id }).from(posts).where(eq(posts.authorId, id));
+  for (const post of userPosts) {
+    await deletePost(post.id);
+  }
+
+  // 3. 사용자가 작성한 댓글 삭제
+  await db.delete(comments).where(eq(comments.authorId, id));
+
+  // 4. 좋아요 및 북마크 삭제
+  await db.delete(likes).where(eq(likes.userId, id));
+  await db.delete(bookmarks).where(eq(bookmarks.userId, id));
+
+  // 5. 모집 신청 내역 삭제
+  await db.delete(applications).where(eq(applications.applicantId, id));
+
+  // 6. 주고받은 메시지 삭제
+  await db.delete(messages).where(or(eq(messages.senderId, id), eq(messages.receiverId, id)));
+
+  // 7. 최종적으로 사용자 계정 삭제
   await db.delete(users).where(eq(users.id, id));
 }
 

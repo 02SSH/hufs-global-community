@@ -86,6 +86,14 @@ export const appRouter = router({
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
     }),
+
+    // 회원 탈퇴 (본인 계정 삭제)
+    withdraw: protectedProcedure.mutation(async ({ ctx }) => {
+      await deleteUser(ctx.user.id);
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      return { success: true } as const;
+    }),
   }),
 
   // [댓글 관련 API]
