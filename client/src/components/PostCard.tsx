@@ -72,9 +72,9 @@ export default function PostCard({
         <div className="flex items-center justify-between">
           <div className="flex flex-col gap-0.5">
             <span className={`text-[10px] font-black px-2 py-0.5 rounded-md border w-fit ${
-              category === "동아리" ? "bg-indigo-50 text-indigo-600 border-indigo-100" :
-              category === "학회" ? "bg-emerald-50 text-emerald-600 border-emerald-100" :
-              "bg-amber-50 text-amber-600 border-amber-100"
+              category === "동아리" ? "bg-sky-50 text-sky-600 border-sky-100" :
+              category === "학회" ? "bg-violet-50 text-violet-600 border-violet-100" :
+              "bg-rose-50 text-rose-600 border-rose-100"
             }`}>
               {category}
             </span>

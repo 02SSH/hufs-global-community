@@ -246,9 +246,16 @@ export async function listPosts(opts: {
       );
     }
 
-    // 마감임박 정렬 시 마감 기한이 있는 글만 보기
+    // 마감임박 정렬 시 진짜 마감이 임박한 글(24시간 이내)만 보기
     if (opts.sort === "deadline") {
-      conditions.push(isNotNull(posts.deadline));
+      const now = new Date();
+      const tomorrow = new Date();
+      tomorrow.setHours(tomorrow.getHours() + 24);
+      conditions.push(and(
+        isNotNull(posts.deadline),
+        gte(posts.deadline, now),
+        lt(posts.deadline, tomorrow)
+      ));
     }
 
     const orderByExpr =                          
