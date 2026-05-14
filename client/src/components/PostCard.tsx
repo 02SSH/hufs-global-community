@@ -54,8 +54,9 @@ export default function PostCard({
   const deadlineDate = deadline ? new Date(deadline) : null;
   const isExpired = deadlineDate ? deadlineDate < now : false;
   
-  let displayStatus = isExpired ? "마감" : status;
-  
+  // displayStatus 는 UI 표시용이라 schema enum 보다 넓은 범위를 가질 수 있다
+  let displayStatus: "모집중" | "마감" | "마감임박" = isExpired ? "마감" : status;
+
   // 마감 임박 체크 (6시간 이내)
   if (displayStatus === "모집중" && deadlineDate) {
     const diff = deadlineDate.getTime() - now.getTime();

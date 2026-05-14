@@ -59,11 +59,18 @@ export function useAuth(options?: UseAuthOptions) {
       "manus-runtime-user-info",
       JSON.stringify(meQuery.data)
     );
+    const user = meQuery.data ?? null;
+    const status = user?.status ?? null;
     return {
-      user: meQuery.data ?? null, // 유저 객체
+      user, // 유저 객체 (전체 User row)
       loading: meQuery.isLoading || logoutMutation.isPending, // 로딩 상태 여부
       error: meQuery.error ?? logoutMutation.error ?? null, // 에러 정보
-      isAuthenticated: Boolean(meQuery.data), // 로그인 여부 (true/false)
+      isAuthenticated: Boolean(user), // 로그인 여부 (true/false)
+      // 가입 상태 헬퍼 — onboarding 가드 / 권한 분기에 사용
+      isPending: status === "pending",
+      isVerified: status === "verified",
+      isDisabled: status === "disabled",
+      needsOnboarding: status === "pending",
     };
   }, [
     meQuery.data,

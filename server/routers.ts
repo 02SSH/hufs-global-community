@@ -34,9 +34,44 @@ import {
 } from "./db";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import {
+  adminProcedure,
+  protectedProcedure,
+  protectedVerifiedProcedure,
+  publicProcedure,
+  router,
+} from "./_core/trpc";
+import { AuditAction, logAuditFromCtx } from "./_core/audit";
 import { ENV } from "./_core/env";
 import { storagePut } from "./storage";
+import {
+  CODE_TTL_MS,
+  MAX_ATTEMPTS,
+  generateCode,
+  getSmtpStatus,
+  hashCode,
+  normalizeSchoolEmail,
+  sendVerificationEmail,
+  verifyCodeHash,
+} from "./email";
+import {
+  completeRegistrationTx,
+  createEmailVerification,
+  createVerificationTokenRow,
+  getDepartmentById,
+  getLatestPendingVerification,
+  getUserByVerifiedEmail,
+  incrementVerificationAttempts,
+  listDepartments,
+  markVerificationSucceeded,
+} from "./db";
+import { consume, consumeMulti, getClientIp } from "./_core/rateLimit";
+import {
+  VERIFICATION_TOKEN_TTL_MS,
+  generateJti,
+  signVerificationToken,
+  verifyVerificationToken,
+} from "./_core/verificationToken";
 
 // ─── Zod 스키마 (데이터 검증 도구) ───────────────────────────────────────────────────
 
@@ -46,8 +81,9 @@ const categoryEnum = z.enum(["동아리", "학회", "스터디"]);
 const gradeEnum = z.enum(["1", "2", "3", "4", "대학원"]);
 
 // 프로필 수정 시 입력 데이터 검증
+//   department(자유문자열)는 6-a 에서 제거됨 — users.departmentId 가 정식.
 const profileInput = z.object({
-  department: z.string().max(100).optional(),
+  departmentId: z.number().int().positive().optional(),
   grade: gradeEnum.optional(),
   bio: z.string().max(200).optional(),
   keywords: z.array(z.string().max(30)).max(10).optional(),
@@ -79,11 +115,14 @@ export const appRouter = router({
   auth: router({
     // 내 정보 조회
     me: publicProcedure.query((opts) => opts.ctx.user),
-    
+
     // 로그아웃 (쿠키 삭제)
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      if (ctx.user) {
+        logAuditFromCtx(ctx, AuditAction.LOGOUT);
+      }
       return { success: true } as const;
     }),
 
@@ -93,6 +132,364 @@ export const appRouter = router({
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
+    }),
+
+    // ───────────────────────────────────────────────────────────────────────
+    // 학교 이메일 인증 코드 발송
+    //   - 로그인 필수 (PENDING 도 가입 흐름을 완료할 수 있어야 함)
+    //   - 도메인 강제: @hufs.ac.kr
+    //   - Rate limit: 이메일별 1h 5회 / 24h 10회, IP별 1분 3회
+    //   - 응답: 항상 expiresIn=300(초) — 사용자 열거 방어를 위해 도메인 외엔 메시지 통일
+    // ───────────────────────────────────────────────────────────────────────
+    requestEmailVerification: protectedProcedure
+      .input(z.object({ email: z.string().email().max(320) }))
+      .mutation(async ({ ctx, input }) => {
+        // 0) 정회원은 가입 흐름 재진입 차단 (이미 verified 상태면 의미 없음)
+        if (ctx.user.status === "verified") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "이미 학교 이메일 인증이 완료된 계정입니다.",
+          });
+        }
+
+        // 1) 도메인 강제 검증
+        const email = normalizeSchoolEmail(input.email);
+        if (!email) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "한국외국어대학교 이메일(@hufs.ac.kr)만 사용할 수 있습니다.",
+          });
+        }
+
+        // 2) 이미 다른 사용자에게 인증된 이메일인지 확인 (1인 1계정 보장)
+        const owner = await getUserByVerifiedEmail(email);
+        if (owner && owner.id !== ctx.user.id) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "이미 다른 계정에서 인증된 학교 이메일입니다.",
+          });
+        }
+
+        // 3) Rate limit — 이메일별 다중 윈도우
+        const emailRl = consumeMulti(`email-verify-send:${email}`, [
+          { max: 5, windowMs: 60 * 60_000, label: "hour" },
+          { max: 10, windowMs: 24 * 60 * 60_000, label: "day" },
+        ]);
+        if (!emailRl.ok) {
+          throw new TRPCError({
+            code: "TOO_MANY_REQUESTS",
+            message: `너무 잦은 요청입니다. ${emailRl.retryAfterSec}초 후 다시 시도해주세요.`,
+          });
+        }
+
+        // 4) Rate limit — IP별 (스팸/봇 방어)
+        const ip = getClientIp(ctx.req);
+        const ipRl = consume(`ip:email-verify-send:${ip}`, 3, 60_000);
+        if (!ipRl.ok) {
+          throw new TRPCError({
+            code: "TOO_MANY_REQUESTS",
+            message: `너무 잦은 요청입니다. ${ipRl.retryAfterSec}초 후 다시 시도해주세요.`,
+          });
+        }
+
+        // 5) 코드 생성/해시/저장 → 발송
+        const code = generateCode();
+        const userAgent =
+          typeof ctx.req.headers["user-agent"] === "string"
+            ? ctx.req.headers["user-agent"]
+            : null;
+
+        await createEmailVerification({
+          userId: ctx.user.id,
+          email,
+          codeHash: hashCode(code),
+          expiresAt: new Date(Date.now() + CODE_TTL_MS),
+          ipAddress: ip,
+          userAgent,
+        });
+
+        try {
+          await sendVerificationEmail(email, code);
+        } catch (e) {
+          console.error("[auth] 이메일 발송 실패:", e);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "메일 발송에 실패했습니다. 잠시 후 다시 시도해주세요.",
+          });
+        }
+
+        logAuditFromCtx(ctx, AuditAction.EMAIL_VERIFY_REQUEST, { email });
+
+        return {
+          expiresIn: Math.floor(CODE_TTL_MS / 1000),
+          email,
+        } as const;
+      }),
+
+    // ───────────────────────────────────────────────────────────────────────
+    // 코드 검증
+    //   - attempts 카운터 증가, 5회 초과 시 차단
+    //   - 만료 시 별도 에러 코드
+    //   - 성공 시 verifiedAt 마킹 (검증 토큰 발급은 Step 5 에서)
+    //   - Rate limit: IP별 1분 10회 — 무차별 대입 방어
+    // ───────────────────────────────────────────────────────────────────────
+    verifyEmailCode: protectedProcedure
+      .input(
+        z.object({
+          email: z.string().email().max(320),
+          code: z.string().regex(/^\d{6}$/, "6자리 숫자여야 합니다."),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.status === "verified") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "이미 학교 이메일 인증이 완료된 계정입니다.",
+          });
+        }
+
+        const email = normalizeSchoolEmail(input.email);
+        if (!email) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "한국외국어대학교 이메일(@hufs.ac.kr)만 사용할 수 있습니다.",
+          });
+        }
+
+        // IP별 rate limit (무차별 대입 방어)
+        const ip = getClientIp(ctx.req);
+        const ipRl = consume(`ip:email-verify-confirm:${ip}`, 10, 60_000);
+        if (!ipRl.ok) {
+          throw new TRPCError({
+            code: "TOO_MANY_REQUESTS",
+            message: `너무 잦은 요청입니다. ${ipRl.retryAfterSec}초 후 다시 시도해주세요.`,
+          });
+        }
+
+        const v = await getLatestPendingVerification(ctx.user.id, email);
+        if (!v) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "인증 요청을 찾을 수 없습니다. 인증 코드를 다시 요청해주세요.",
+          });
+        }
+
+        if (v.expiresAt.getTime() < Date.now()) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "인증 코드가 만료되었습니다. 코드를 다시 요청해주세요.",
+          });
+        }
+
+        if (v.attempts >= MAX_ATTEMPTS) {
+          throw new TRPCError({
+            code: "TOO_MANY_REQUESTS",
+            message:
+              "인증 시도 횟수를 초과했습니다. 코드를 다시 요청해주세요.",
+          });
+        }
+
+        if (!verifyCodeHash(input.code, v.codeHash)) {
+          const newAttempts = await incrementVerificationAttempts(v.id);
+          const left = Math.max(0, MAX_ATTEMPTS - newAttempts);
+          logAuditFromCtx(ctx, AuditAction.EMAIL_VERIFY_FAIL, {
+            email,
+            verificationId: v.id,
+            attemptsLeft: left,
+          });
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `인증 코드가 일치하지 않습니다. 남은 시도: ${left}회`,
+          });
+        }
+
+        // 성공 — verifiedAt 마킹 후 검증 토큰 발급 (JWT + DB row 한 묶음으로 1회용 보장)
+        await markVerificationSucceeded(v.id);
+
+        const jti = generateJti();
+        const expiresAt = new Date(Date.now() + VERIFICATION_TOKEN_TTL_MS);
+
+        await createVerificationTokenRow({
+          jti,
+          userId: ctx.user.id,
+          purpose: "school_email",
+          verificationId: v.id,
+          expiresAt,
+        });
+
+        const verificationToken = await signVerificationToken({
+          jti,
+          userId: ctx.user.id,
+          email,
+          verificationId: v.id,
+        });
+
+        logAuditFromCtx(ctx, AuditAction.EMAIL_VERIFY_SUCCESS, {
+          email,
+          verificationId: v.id,
+        });
+
+        return {
+          success: true as const,
+          verificationToken,
+          expiresIn: Math.floor(VERIFICATION_TOKEN_TTL_MS / 1000),
+          email,
+        };
+      }),
+
+    // ───────────────────────────────────────────────────────────────────────
+    // 회원가입 완료 — 검증 토큰 + 실명/학번/학과/입학년도로 PENDING → VERIFIED 전환
+    //   - 검증 토큰 JWT 검증 (서명 / 만료 / type / sub)
+    //   - DB 트랜잭션 안에서:
+    //       · verificationTokens.consumedAt 마킹 (1회용 보장)
+    //       · emailVerifications.consumedAt 마킹
+    //       · users 업데이트 (status='verified')
+    //   - 학번/이메일 UNIQUE 충돌 → 명시 에러
+    //   - 토큰 탈취 방어: payload.sub 가 현재 로그인 사용자와 일치해야 함
+    // ───────────────────────────────────────────────────────────────────────
+    completeRegistration: protectedProcedure
+      .input(
+        z.object({
+          verificationToken: z.string().min(20).max(2000),
+          realName: z.string().trim().min(1, "실명을 입력해주세요.").max(50),
+          studentId: z
+            .string()
+            .regex(/^\d{9,10}$/, "학번은 9~10자리 숫자입니다."),
+          admissionYear: z
+            .number()
+            .int()
+            .min(1990)
+            .max(new Date().getFullYear() + 1),
+          departmentId: z.number().int().positive(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 0) 이미 정회원이면 거부
+        if (ctx.user.status === "verified") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "이미 가입이 완료된 계정입니다.",
+          });
+        }
+
+        // 1) 검증 토큰 디코드 + 서명 검증
+        let payload;
+        try {
+          payload = await verifyVerificationToken(input.verificationToken);
+        } catch (e) {
+          throw new TRPCError({
+            code: "UNAUTHORIZED",
+            message: "유효하지 않거나 만료된 인증 토큰입니다. 처음부터 다시 시도해주세요.",
+          });
+        }
+
+        // 2) 토큰의 userId 와 세션의 userId 가 일치해야 함 (탈취 방어)
+        if (payload.sub !== String(ctx.user.id)) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "토큰과 세션이 일치하지 않습니다.",
+          });
+        }
+
+        // 3) 학과 FK 사전 검증 (DB 무결성 에러를 친절한 메시지로 변환)
+        const dept = await getDepartmentById(input.departmentId);
+        if (!dept) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "존재하지 않는 학과입니다.",
+          });
+        }
+
+        // 4) 트랜잭션 — 모든 mutation 을 하나로 묶기
+        try {
+          const result = await completeRegistrationTx({
+            jti: payload.jti,
+            userId: ctx.user.id,
+            email: payload.email,
+            verificationId: payload.verificationId,
+            realName: input.realName.trim(),
+            studentId: input.studentId,
+            admissionYear: input.admissionYear,
+            departmentId: input.departmentId,
+          });
+          logAuditFromCtx(ctx, AuditAction.REGISTER_COMPLETE, {
+            email: payload.email,
+            departmentId: input.departmentId,
+          });
+          return { success: true as const, user: result.user };
+        } catch (e) {
+          const msg = (e as Error).message;
+          logAuditFromCtx(ctx, AuditAction.REGISTER_FAILED, {
+            email: payload.email,
+            reason: msg,
+          });
+          switch (msg) {
+            case "TOKEN_NOT_FOUND":
+            case "TOKEN_REUSE":
+              throw new TRPCError({
+                code: "UNAUTHORIZED",
+                message: "사용 완료된 인증 토큰입니다. 처음부터 다시 시도해주세요.",
+              });
+            case "TOKEN_USER_MISMATCH":
+            case "TOKEN_VERIFICATION_MISMATCH":
+              throw new TRPCError({
+                code: "FORBIDDEN",
+                message: "토큰 정보가 일치하지 않습니다.",
+              });
+            case "STUDENT_ID_TAKEN":
+              throw new TRPCError({
+                code: "CONFLICT",
+                message: "이미 등록된 학번입니다.",
+              });
+            case "VERIFIED_EMAIL_TAKEN":
+              throw new TRPCError({
+                code: "CONFLICT",
+                message: "이미 다른 계정에서 인증된 학교 이메일입니다.",
+              });
+            case "USER_NOT_FOUND":
+              throw new TRPCError({
+                code: "NOT_FOUND",
+                message: "사용자를 찾을 수 없습니다.",
+              });
+            case "DB_UNAVAILABLE":
+              throw new TRPCError({
+                code: "INTERNAL_SERVER_ERROR",
+                message: "데이터베이스에 연결할 수 없습니다.",
+              });
+            default:
+              // PostgreSQL UNIQUE 위반이 트랜잭션 안에서 발생할 수도 있다 (사전 체크와 INSERT 사이 race)
+              if (msg.includes("users_studentId_unique")) {
+                throw new TRPCError({
+                  code: "CONFLICT",
+                  message: "이미 등록된 학번입니다.",
+                });
+              }
+              if (msg.includes("users_verifiedEmail_unique")) {
+                throw new TRPCError({
+                  code: "CONFLICT",
+                  message: "이미 다른 계정에서 인증된 학교 이메일입니다.",
+                });
+              }
+              console.error("[completeRegistration] 예상치 못한 에러:", e);
+              throw new TRPCError({
+                code: "INTERNAL_SERVER_ERROR",
+                message: "회원가입 처리 중 오류가 발생했습니다.",
+              });
+          }
+        }
+      }),
+
+    // SMTP 상태 조회 (관리자 디버깅용 — 권한 분리는 Step 별도로)
+    getSmtpStatus: protectedProcedure.query(async () => {
+      return getSmtpStatus();
+    }),
+  }),
+
+  // [학과 데이터 API]
+  department: router({
+    // 학과 목록 조회 — 회원가입 폼/프로필 폼에서 사용 (비로그인도 접근 가능)
+    list: publicProcedure.query(async () => {
+      return listDepartments();
     }),
   }),
 
@@ -105,10 +502,10 @@ export const appRouter = router({
         return getCommentsByPost(input.postId);
       }),
 
-    // 댓글 작성
-    create: protectedProcedure
-      .input(z.object({ 
-        postId: z.number(), 
+    // 댓글 작성 — 정회원만
+    create: protectedVerifiedProcedure
+      .input(z.object({
+        postId: z.number(),
         content: z.string().min(1).max(500),
         parentId: z.number().optional(),
       }))
@@ -121,8 +518,8 @@ export const appRouter = router({
         });
       }),
 
-    // 댓글 삭제
-    delete: protectedProcedure
+    // 댓글 삭제 — 정회원만
+    delete: protectedVerifiedProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ ctx, input }) => {
         await deleteComment(input.id, ctx.user.id);
@@ -144,17 +541,28 @@ export const appRouter = router({
         return getProfileByUserId(input.userId);
       }),
 
-    // 프로필 생성 또는 수정
-    upsert: protectedProcedure
+    // 프로필 생성 또는 수정 — 정회원만
+    upsert: protectedVerifiedProcedure
       .input(profileInput)
       .mutation(async ({ ctx, input }) => {
+        // departmentId 변경 시 학과 존재 확인 (FK 위반 친절하게 변환)
+        if (input.departmentId !== undefined) {
+          const dept = await getDepartmentById(input.departmentId);
+          if (!dept) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "존재하지 않는 학과입니다.",
+            });
+          }
+        }
         return upsertProfile({
           userId: ctx.user.id,
-          department: input.department ?? null,
+          department: null, // @deprecated — users.departmentId 사용
           grade: input.grade ?? null,
           bio: input.bio ?? null,
           keywords: input.keywords ? JSON.stringify(input.keywords) : null,
           avatarUrl: input.avatarUrl,
+          departmentId: input.departmentId,
         });
       }),
   }),
@@ -199,8 +607,8 @@ export const appRouter = router({
         return { success: true };
       }),
 
-    // 게시글 작성
-    create: protectedProcedure
+    // 게시글 작성 — 정회원만
+    create: protectedVerifiedProcedure
       .input(postCreateInput)
       .mutation(async ({ ctx, input }) => {
         return createPost({
@@ -216,8 +624,8 @@ export const appRouter = router({
         });
       }),
 
-    // 게시글 수정 (작성자 또는 관리자만 가능)
-    update: protectedProcedure
+    // 게시글 수정 (작성자 또는 관리자만 가능) — 정회원 전제
+    update: protectedVerifiedProcedure
       .input(z.object({ id: z.number(), data: postUpdateInput }))
       .mutation(async ({ ctx, input }) => {
         const existing = await getPostById(input.id);
@@ -233,8 +641,8 @@ export const appRouter = router({
         });
       }),
 
-    // 게시글 삭제 (작성자 또는 관리자만 가능)
-    delete: protectedProcedure
+    // 게시글 삭제 (작성자 또는 관리자만 가능) — 정회원 전제
+    delete: protectedVerifiedProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ ctx, input }) => {
         const existing = await getPostById(input.id);
@@ -251,22 +659,22 @@ export const appRouter = router({
       return getPostsByAuthor(ctx.user.id);
     }),
 
-    // 개인화된 추천 게시글 조회
-    recommended: protectedProcedure
+    // 개인화된 추천 — 정회원만 (키워드 매칭은 프로필 완성 후 의미)
+    recommended: protectedVerifiedProcedure
       .input(z.object({ limit: z.number().int().min(1).max(20).optional() }))
       .query(async ({ ctx, input }) => {
         return getRecommendedPosts(ctx.user.id, input.limit ?? 6);
       }),
 
-    // 좋아요 토글
-    toggleLike: protectedProcedure
+    // 좋아요 토글 — 정회원만
+    toggleLike: protectedVerifiedProcedure
       .input(z.object({ postId: z.number() }))
       .mutation(async ({ ctx, input }) => {
         return toggleLike(ctx.user.id, input.postId);
       }),
 
-    // 북마크 토글
-    toggleBookmark: protectedProcedure
+    // 북마크 토글 — 정회원만
+    toggleBookmark: protectedVerifiedProcedure
       .input(z.object({ postId: z.number() }))
       .mutation(async ({ ctx, input }) => {
         return toggleBookmark(ctx.user.id, input.postId);
@@ -295,8 +703,8 @@ export const appRouter = router({
 
   // [신청 관련 API]
   application: router({
-    // 모집 신청서 제출
-    submit: protectedProcedure
+    // 모집 신청서 제출 — 정회원만
+    submit: protectedVerifiedProcedure
       .input(
         z.object({
           postId: z.number(),
@@ -332,8 +740,8 @@ export const appRouter = router({
         return getApplicationByPostAndUser(input.postId, ctx.user.id);
       }),
 
-    // 특정 게시물의 신청자 목록 조회 (작성자 전용)
-    listByPost: protectedProcedure
+    // 특정 게시물의 신청자 목록 조회 (작성자 전용) — 정회원 전제
+    listByPost: protectedVerifiedProcedure
       .input(z.object({ postId: z.number() }))
       .query(async ({ ctx, input }) => {
         const post = await getPostById(input.postId);
@@ -349,8 +757,8 @@ export const appRouter = router({
       return getApplicationsByUser(ctx.user.id);
     }),
 
-    // 신청 상태 업데이트 (수락/거절)
-    updateStatus: protectedProcedure
+    // 신청 상태 업데이트 (수락/거절) — 정회원 전제
+    updateStatus: protectedVerifiedProcedure
       .input(
         z.object({
           applicationId: z.number(),
@@ -380,35 +788,31 @@ export const appRouter = router({
       }),
   }),
 
-  // [관리자 전용 API]
+  // [관리자 전용 API] — adminProcedure 가 role/disabled 를 일괄 검사
   admin: router({
     // 전체 사용자 목록 조회
-    listUsers: protectedProcedure.query(async ({ ctx }) => {
-      if (ctx.user.role !== "admin") {
-        throw new TRPCError({ code: "FORBIDDEN", message: "관리자 권한이 필요합니다." });
-      }
+    listUsers: adminProcedure.query(async () => {
       return getAllUsers();
     }),
 
     // 사용자 계정 삭제
-    deleteUser: protectedProcedure
+    deleteUser: adminProcedure
       .input(z.object({ userId: z.number() }))
       .mutation(async ({ ctx, input }) => {
-        if (ctx.user.role !== "admin") {
-          throw new TRPCError({ code: "FORBIDDEN", message: "관리자 권한이 필요합니다." });
-        }
         if (input.userId === ctx.user.id) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "본인은 삭제할 수 없습니다." });
         }
         await deleteUser(input.userId);
+        logAuditFromCtx(ctx, AuditAction.ADMIN_DELETE_USER, {
+          targetUserId: input.userId,
+        });
         return { success: true };
       }),
   }),
   
-  // [메시지 관련 API]
+  // [메시지 관련 API] — 모두 정회원만
   message: router({
-    // 메시지 전송
-    send: protectedProcedure
+    send: protectedVerifiedProcedure
       .input(
         z.object({
           receiverId: z.number(),
@@ -428,43 +832,36 @@ export const appRouter = router({
         });
       }),
 
-    // 대화 내역 조회
-    list: protectedProcedure
+    list: protectedVerifiedProcedure
       .input(z.object({ otherUserId: z.number() }))
       .query(async ({ ctx, input }) => {
-        // 메시지를 불러오면 해당 대화방의 읽지 않은 메시지를 읽음 처리
         await markMessagesAsRead(ctx.user.id, input.otherUserId);
         return getMessages(ctx.user.id, input.otherUserId);
       }),
 
-    // 대화 목록 조회
-    listConversations: protectedProcedure.query(async ({ ctx }) => {
+    listConversations: protectedVerifiedProcedure.query(async ({ ctx }) => {
       return getConversations(ctx.user.id);
     }),
 
-    // 읽음 처리 (수동)
-    markAsRead: protectedProcedure
+    markAsRead: protectedVerifiedProcedure
       .input(z.object({ otherUserId: z.number() }))
       .mutation(async ({ ctx, input }) => {
         await markMessagesAsRead(ctx.user.id, input.otherUserId);
         return { success: true };
       }),
-      
-    // 총 읽지 않은 메시지 수 조회
-    totalUnreadCount: protectedProcedure.query(async ({ ctx }) => {
+
+    totalUnreadCount: protectedVerifiedProcedure.query(async ({ ctx }) => {
       return getTotalUnreadCount(ctx.user.id);
     }),
 
-    // 메시지 삭제
-    delete: protectedProcedure
+    delete: protectedVerifiedProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ ctx, input }) => {
         await deleteMessage(input.id, ctx.user.id);
         return { success: true };
       }),
 
-    // 메시지 수정
-    update: protectedProcedure
+    update: protectedVerifiedProcedure
       .input(z.object({ id: z.number(), content: z.string().min(1).max(1000) }))
       .mutation(async ({ ctx, input }) => {
         await updateMessage(input.id, ctx.user.id, input.content);
@@ -472,10 +869,9 @@ export const appRouter = router({
       }),
   }),
 
-  // [파일 업로드 관련 API]
+  // [파일 업로드] — 정회원만
   upload: router({
-    // 이미지 업로드 (Base64 또는 Buffer 형태 수신)
-    image: protectedProcedure
+    image: protectedVerifiedProcedure
       .input(z.object({ 
         data: z.string(), // Base64 데이터
         name: z.string(),

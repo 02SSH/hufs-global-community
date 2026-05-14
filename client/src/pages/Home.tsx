@@ -255,7 +255,9 @@ export default function Home() {
         {/* Keyword Filtered / Recommended Posts Grid */}
         {keywordSectionPosts && keywordSectionPosts.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {keywordSectionPosts.map((item) => (
+            {/* keywordPosts(post.list)와 recommendedPosts(post.recommended)의 union 타입 추론이
+                실패해 any 로 떨어지는 영역 — 명시적 캐스팅으로 우회. PostCard 가 안전한 옵셔널 접근 사용 */}
+            {keywordSectionPosts.map((item: typeof keywordSectionPosts[number]) => (
               <PostCard
                 key={item.post.id}
                 id={item.post.id}

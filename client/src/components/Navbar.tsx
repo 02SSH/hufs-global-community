@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Link, useLocation } from "wouter";
-import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert, MessageSquare, Search, UserX, AlertTriangle } from "lucide-react";
+import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert, MessageSquare, Search, UserX, AlertTriangle, ShieldCheck } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -31,7 +31,7 @@ import {
 // * 화면 상단에 항상 고정되어 서비스 로고, 새 글 쓰기, 사용자 메뉴 등을 제공합니다.
 export default function Navbar() {
   // 인증 정보 및 로그아웃 함수 가져오기
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, isVerified, logout } = useAuth();
   const [location] = useLocation();
 
   const [withdrawConfirmText, setWithdrawConfirmText] = useState("");
@@ -41,8 +41,9 @@ export default function Navbar() {
     refetchInterval: 15000,
   });
 
+  // 메시지 알림은 정회원만 조회 (PENDING 사용자는 메시지 기능 자체가 차단됨)
   const { data: unreadCount } = trpc.message.totalUnreadCount.useQuery(undefined, {
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && isVerified,
     refetchInterval: 15000,
   });
 
@@ -107,11 +108,17 @@ export default function Navbar() {
                     <button className="flex items-center gap-2 rounded-full hover:bg-accent transition-colors p-1 pr-2">
                       <Avatar className="w-8 h-8">
                         <AvatarFallback className="bg-primary text-primary-foreground text-xs font-bold">
-                          {user?.name?.charAt(0) ?? "U"}
+                          {user?.realName?.charAt(0) ?? user?.name?.charAt(0) ?? "U"}
                         </AvatarFallback>
                       </Avatar>
-                      <span className="hidden sm:block text-sm font-medium text-foreground max-w-[80px] truncate">
-                        {user?.name ?? "사용자"}
+                      <span className="hidden sm:flex items-center gap-1 text-sm font-medium text-foreground max-w-[120px]">
+                        <span className="truncate">{user?.realName ?? user?.name ?? "사용자"}</span>
+                        {isVerified && (
+                          <ShieldCheck
+                            className="w-3.5 h-3.5 text-emerald-600 shrink-0"
+                            aria-label="학교 인증 완료"
+                          />
+                        )}
                       </span>
                     </button>
                   </DropdownMenuTrigger>

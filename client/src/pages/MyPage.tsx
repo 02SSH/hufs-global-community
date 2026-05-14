@@ -38,8 +38,17 @@ const CATEGORY_STYLES: Record<string, string> = {
 type Tab = "posts" | "applications" | "bookmarks";
 
 export default function MyPage() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, isVerified } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>("posts");
+
+  // 학과명 표시용 (departments 마스터 1회 조회)
+  const { data: departments } = trpc.department.list.useQuery(undefined, {
+    enabled: isAuthenticated,
+  });
+  const departmentName =
+    user?.departmentId && departments
+      ? departments.find((d) => d.id === user.departmentId)?.name ?? null
+      : null;
 
   const { data: myPosts, isLoading: postsLoading } = trpc.post.myPosts.useQuery(undefined, {
     enabled: isAuthenticated,
@@ -185,7 +194,30 @@ export default function MyPage() {
             </div>
             <div>
               <h1 className="text-3xl font-black text-foreground tracking-tight">마이페이지</h1>
-              <p className="text-muted-foreground font-medium text-sm">{user?.name}님의 커뮤니티 활동</p>
+              <div className="flex flex-wrap items-center gap-2 mt-1">
+                <p className="text-muted-foreground font-medium text-sm">
+                  {user?.realName ?? user?.name}님의 커뮤니티 활동
+                </p>
+                {isVerified && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <ShieldCheck className="w-3 h-3" />
+                    학교 인증 완료
+                  </span>
+                )}
+              </div>
+              {(user?.studentId || departmentName || user?.admissionYear) && (
+                <p className="text-[11px] text-muted-foreground mt-1 font-medium">
+                  {departmentName && <span>{departmentName}</span>}
+                  {departmentName && (user?.studentId || user?.admissionYear) && (
+                    <span className="mx-1 opacity-40">·</span>
+                  )}
+                  {user?.studentId && <span>{user.studentId}</span>}
+                  {user?.studentId && user?.admissionYear && (
+                    <span className="mx-1 opacity-40">·</span>
+                  )}
+                  {user?.admissionYear && <span>{user.admissionYear}학번</span>}
+                </p>
+              )}
             </div>
           </div>
           <div className="flex gap-2">
@@ -255,6 +287,7 @@ export default function MyPage() {
             <div className="space-y-4">
               {appsLoading ? [...Array(3)].map((_, i) => <div key={i} className="h-28 bg-muted/50 rounded-2xl animate-pulse" />) :
                validApplications.length > 0 ? validApplications.map(({ application, post }) => {
+                if (!post) return null; // validApplications 필터로 이미 truthy 지만 TS 추론을 위해
                 const statusConfig = STATUS_CONFIG[application.status];
                 const StatusIcon = statusConfig.icon;
                 return (

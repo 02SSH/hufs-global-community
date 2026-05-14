@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
@@ -8,24 +8,12 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { toast } from "sonner";
-import { Plus, X, User, Sparkles, Camera, Loader2 } from "lucide-react";
+import { Plus, X, User, Sparkles, Camera, Loader2, ShieldCheck } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
 type Grade = "1" | "2" | "3" | "4" | "대학원";
 
 const GRADES: Grade[] = ["1", "2", "3", "4", "대학원"];
-
-const DEPARTMENTS = [
-  "철학과", "사학과", "언어인지과학과",
-  "폴란드학과", "루마니아학과", "체코·슬로바키아학과", "헝가리학과", "세르비아·크로아티아학과", "그리스·불가리아학과", "중앙아시아학과", "아프리카학부", "우크라이나학과", "한국학과",
-  "Global Business & Technology학부", "국제금융학과",
-  "수학과", "통계학과", "전자물리학과", "환경학과", "생명공학과", "화학과",
-  "컴퓨터공학부", "정보통신공학과", "반도체전자공학부", "산업경영공학과", "바이오메디컬공학부",
-  "융합인재학부",
-  "디지털콘텐츠학부", "투어리즘 & 웰니스학부", "글로벌스포츠산업학부",
-  "AI데이터융합학부", "Finance & AI융합학부",
-  "기후변화융합학부", "자유전공학부(글로벌)"
-];
 
 const KEYWORD_SUGGESTIONS = [
   "프로그래밍", "AI", "머신러닝", "데이터분석", "웹개발", "앱개발",
@@ -40,7 +28,8 @@ export default function Profile() {
   const utils = trpc.useUtils();
   const [, setLocation] = useLocation();
 
-  const [department, setDepartment] = useState("");
+  // 학과는 users.departmentId 가 정식 (6-a 마이그레이션 이후)
+  const [departmentId, setDepartmentId] = useState<number | null>(null);
   const [grade, setGrade] = useState<Grade | "">("");
   const [bio, setBio] = useState("");
   const [keywords, setKeywords] = useState<string[]>([]);
@@ -51,20 +40,33 @@ export default function Profile() {
   const [isUploading, setIsUploading] = useState(false);
   const [selectedDeptIndex, setSelectedDeptIndex] = useState(-1);
 
-  const { data: profile, isLoading } = trpc.profile.get.useQuery(undefined, {
+  const { data: profile, isLoading: profileLoading } = trpc.profile.get.useQuery(undefined, {
     enabled: isAuthenticated,
   });
+  const { data: departments, isLoading: deptLoading } = trpc.department.list.useQuery();
+
+  // 학과 id → 이름 룩업
+  const departmentMap = useMemo(() => {
+    const m = new Map<number, string>();
+    (departments ?? []).forEach((d) => m.set(d.id, d.name));
+    return m;
+  }, [departments]);
+
+  const selectedDepartmentName =
+    departmentId !== null ? departmentMap.get(departmentId) ?? "" : "";
 
   useEffect(() => {
     if (profile) {
+      // main 의 새 구조: { profile, name, avatarUrl, email }.
+      // department 자유문자열은 Step 6-a 에서 폐기 — users.departmentId 가 정식이라 setter 호출 X.
       const p = profile.profile;
-      setDepartment(p?.department ?? "");
       setGrade((p?.grade as Grade) ?? "");
       setBio(p?.bio ?? "");
       try { setKeywords(JSON.parse(p?.keywords ?? "[]")); } catch { /* ignore */ }
     }
-    if (user?.avatarUrl) {
-      setAvatarUrl(user.avatarUrl);
+    if (user) {
+      setAvatarUrl(user.avatarUrl ?? null);
+      setDepartmentId(user.departmentId ?? null);
     }
   }, [profile, user]);
 
@@ -93,7 +95,7 @@ export default function Profile() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     upsertMutation.mutate({
-      department: department || undefined,
+      departmentId: departmentId ?? undefined,
       grade: grade || undefined,
       bio: bio || undefined,
       keywords,
@@ -104,21 +106,15 @@ export default function Profile() {
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
     if (file.size > 5 * 1024 * 1024) {
       toast.error("이미지 크기는 5MB 이하여야 합니다.");
       return;
     }
-
     setIsUploading(true);
     const reader = new FileReader();
     reader.onloadend = () => {
       const base64 = reader.result as string;
-      uploadMutation.mutate({
-        data: base64,
-        name: file.name,
-        type: file.type,
-      });
+      uploadMutation.mutate({ data: base64, name: file.name, type: file.type });
     };
     reader.readAsDataURL(file);
   };
@@ -143,12 +139,14 @@ export default function Profile() {
     );
   }
 
-  const filteredDepts = DEPARTMENTS.filter(
-    (d) => d.toLowerCase().includes(deptInput.toLowerCase()) && d !== department
+  const filteredDepts = (departments ?? []).filter((d) =>
+    d.name.toLowerCase().includes(deptInput.toLowerCase())
   );
 
+  const isLoading = profileLoading || deptLoading;
   const isSetupMode = new URLSearchParams(window.location.search).get("setup") === "true";
-  const isFormValid = department && grade && bio && keywords.length > 0 && avatarUrl;
+  // 6-a: department 자유문자열 → departmentId 로 검증
+  const isFormValid = departmentId && grade && bio && keywords.length > 0 && avatarUrl;
 
   const handleDeptKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!showDeptSuggestions) return;
@@ -162,7 +160,8 @@ export default function Profile() {
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (selectedDeptIndex >= 0 && filteredDepts[selectedDeptIndex]) {
-        setDepartment(filteredDepts[selectedDeptIndex]);
+        // filteredDepts 는 객체 배열 → .id 로 setDepartmentId
+        setDepartmentId(filteredDepts[selectedDeptIndex].id);
         setDeptInput("");
         setShowDeptSuggestions(false);
         setSelectedDeptIndex(-1);
@@ -222,6 +221,36 @@ export default function Profile() {
             </div>
           </div>
 
+          {/* 가입 시 입력한 정보 — 읽기 전용 */}
+          {(user?.realName || user?.studentId || user?.admissionYear) && (
+            <div className="bg-card border border-border rounded-2xl p-4 mb-6">
+              <div className="flex items-center gap-2 mb-3">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <span className="text-xs font-bold text-foreground">학교 인증 정보</span>
+                <span className="ml-auto text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                  검증 완료
+                </span>
+              </div>
+              <dl className="grid grid-cols-3 gap-3 text-xs">
+                <div>
+                  <dt className="text-muted-foreground mb-1">실명</dt>
+                  <dd className="font-semibold text-foreground">{user?.realName ?? "-"}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground mb-1">학번</dt>
+                  <dd className="font-semibold text-foreground">{user?.studentId ?? "-"}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground mb-1">입학년도</dt>
+                  <dd className="font-semibold text-foreground">{user?.admissionYear ?? "-"}년</dd>
+                </div>
+              </dl>
+              <p className="text-[10px] text-muted-foreground mt-3">
+                실명·학번·입학년도는 학교 이메일 인증 시 등록되며 변경할 수 없습니다.
+              </p>
+            </div>
+          )}
+
           {isLoading ? (
             <div className="space-y-4 animate-pulse">
               {[...Array(4)].map((_, i) => (
@@ -232,24 +261,26 @@ export default function Profile() {
             <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} className="space-y-6">
               {/* Name (readonly) */}
               <div className="space-y-2">
-                <Label className="font-semibold">이름</Label>
+                <Label className="font-semibold">이름 (카카오)</Label>
                 <Input value={user?.name ?? ""} disabled className="bg-muted" />
-                <p className="text-xs text-muted-foreground">이름은 로그인 계정에서 관리됩니다</p>
+                <p className="text-xs text-muted-foreground">카카오 닉네임은 로그인 계정에서 관리됩니다</p>
               </div>
 
-              {/* Department */}
+              {/* Department — departments 마스터에서 선택 */}
               <div className="space-y-2 relative">
                 <Label htmlFor="department" className="font-semibold">학과/전공</Label>
-                <div 
-                  className={`flex items-center justify-between w-full h-12 px-4 rounded-xl border border-input bg-card text-sm cursor-pointer hover:border-primary/50 transition-all ${!department ? "text-muted-foreground" : "text-foreground"}`}
+                <div
+                  className={`flex items-center justify-between w-full h-12 px-4 rounded-xl border border-input bg-card text-sm cursor-pointer hover:border-primary/50 transition-all ${
+                    !selectedDepartmentName ? "text-muted-foreground" : "text-foreground"
+                  }`}
                   onClick={() => setShowDeptSuggestions(!showDeptSuggestions)}
                 >
-                  {department || "학과를 선택하세요"}
+                  {selectedDepartmentName || "학과를 선택하세요"}
                   <div className={`transition-transform duration-200 ${showDeptSuggestions ? "rotate-180" : ""}`}>
                     <Plus className="w-4 h-4" />
                   </div>
                 </div>
-                
+
                 {showDeptSuggestions && (
                   <div className="absolute z-50 top-full left-0 right-0 mt-2 bg-card border border-border rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                     <div className="p-2 border-b border-border bg-muted/30">
@@ -270,17 +301,21 @@ export default function Profile() {
                     <div className="max-h-60 overflow-y-auto">
                       {filteredDepts.map((d, index) => (
                         <button
-                          key={d}
+                          key={d.id}
                           type="button"
-                          className={`w-full text-left px-4 py-3 text-sm hover:bg-muted transition-colors ${index === selectedDeptIndex ? "bg-primary/10 text-primary font-bold" : "text-foreground"}`}
+                          className={`w-full text-left px-4 py-3 text-sm hover:bg-muted transition-colors ${
+                            index === selectedDeptIndex || departmentId === d.id
+                              ? "bg-primary/10 text-primary font-bold"
+                              : "text-foreground"
+                          }`}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setDepartment(d);
+                            setDepartmentId(d.id);
                             setShowDeptSuggestions(false);
                             setDeptInput("");
                           }}
                         >
-                          {d}
+                          {d.name}
                         </button>
                       ))}
                       {filteredDepts.length === 0 && (
@@ -324,9 +359,7 @@ export default function Profile() {
                   id="bio"
                   value={bio}
                   onChange={(e) => {
-                    if (e.target.value.length <= 200) {
-                      setBio(e.target.value);
-                    }
+                    if (e.target.value.length <= 200) setBio(e.target.value);
                   }}
                   placeholder="간단한 자기소개를 작성해주세요 (최대 200자)"
                   maxLength={200}
@@ -377,6 +410,7 @@ export default function Profile() {
                     value={keywordInput}
                     onChange={(e) => setKeywordInput(e.target.value)}
                     onKeyDown={handleKeywordKeyDown}
+                    maxLength={30}
                     className="h-12 rounded-xl bg-muted/30 border-muted focus-visible:ring-primary/20 pr-12"
                     disabled={keywords.length >= 10}
                   />
@@ -393,17 +427,19 @@ export default function Profile() {
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
-                  {KEYWORD_SUGGESTIONS.filter((kw) => !keywords.includes(kw)).slice(0, 15).map((kw) => (
-                    <button
-                      key={kw}
-                      type="button"
-                      onClick={() => addKeyword(kw)}
-                      disabled={keywords.length >= 10}
-                      className="text-xs bg-muted text-muted-foreground px-2.5 py-1 rounded-full hover:bg-accent hover:text-accent-foreground transition-colors disabled:opacity-40"
-                    >
-                      + {kw}
-                    </button>
-                  ))}
+                  {KEYWORD_SUGGESTIONS.filter((kw) => !keywords.includes(kw))
+                    .slice(0, 15)
+                    .map((kw) => (
+                      <button
+                        key={kw}
+                        type="button"
+                        onClick={() => addKeyword(kw)}
+                        disabled={keywords.length >= 10}
+                        className="text-xs bg-muted text-muted-foreground px-2.5 py-1 rounded-full hover:bg-accent hover:text-accent-foreground transition-colors disabled:opacity-40"
+                      >
+                        + {kw}
+                      </button>
+                    ))}
                 </div>
               </div>
 
