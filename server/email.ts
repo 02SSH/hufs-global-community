@@ -11,6 +11,7 @@
  */
 
 import crypto from "node:crypto";
+import dns from "node:dns";
 import nodemailer, { Transporter } from "nodemailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
 import { ENV, isSmtpConfigured } from "./_core/env";
@@ -76,11 +77,13 @@ function getTransporter(): Transporter | null {
     port: ENV.smtpPort,
     secure: ENV.smtpSecure,
     auth: { user: ENV.smtpUser, pass: ENV.smtpPass },
-    connectionTimeout: 10_000, // 10초
-    greetingTimeout: 10_000,   // 10초
-    socketTimeout: 15_000,     // 15초
-    // ENETUNREACH IPv6 문제를 해결하기 위해 IPv4 강제
-    family: 4,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+    // DNS 룩업 단계에서 IPv4만 사용하도록 강제 (Render IPv6 이슈 해결)
+    lookup: (hostname, opts, callback) => {
+      dns.lookup(hostname, { family: 4 }, callback);
+    },
   };
   _transporter = nodemailer.createTransport(options);
   return _transporter;
