@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   integer,
   pgTable,
@@ -5,76 +6,254 @@ import {
   timestamp,
   varchar,
   serial,
+  smallint,
   uniqueIndex,
+  index,
 } from "drizzle-orm/pg-core";
 
-export const users = pgTable("users", {
+// ============================================================================
+// 학과 마스터 (drizzle/seeds/001_departments.sql 로 시드)
+// ============================================================================
+export const departments = pgTable("departments", {
   id: serial("id").primaryKey(),
-  openId: varchar("openId", { length: 64 }).notNull().unique(),
-  name: text("name"),
-  email: varchar("email", { length: 320 }),
-  loginMethod: varchar("loginMethod", { length: 64 }),
-  role: varchar("role", { length: 20 }).$type<"user" | "admin">().default("user").notNull(),
-  avatarUrl: text("avatarUrl"), // 사용자 프로필 이미지 URL
+  name: varchar("name", { length: 100 }).notNull().unique(),
+  college: varchar("college", { length: 100 }),
+  campus: varchar("campus", { length: 20 }).default("글로벌").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().$onUpdateFn(() => new Date()).notNull(),
-  lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
 });
+
+export type Department = typeof departments.$inferSelect;
+export type InsertDepartment = typeof departments.$inferInsert;
+
+// ============================================================================
+// 사용자 — 가입 상태 머신
+//   status = 'pending'  : Kakao 가입 직후. 읽기만 가능.
+//   status = 'verified' : 학교 이메일 인증 + 실명/학번/학과 입력 완료.
+//   status = 'disabled' : 관리자 제재. 로그인 불가.
+// ============================================================================
+export const users = pgTable(
+  "users",
+  {
+    id: serial("id").primaryKey(),
+    openId: varchar("openId", { length: 64 }).notNull().unique(),
+    name: text("name"),
+    email: varchar("email", { length: 320 }),
+    loginMethod: varchar("loginMethod", { length: 64 }),
+    role: varchar("role", { length: 20 })
+      .$type<"user" | "admin">()
+      .default("user")
+      .notNull(),
+    avatarUrl: text("avatarUrl"),
+
+    // --- 인증 재설계 신규 컬럼 ---
+    status: varchar("status", { length: 20 })
+      .$type<"pending" | "verified" | "disabled">()
+      .default("pending")
+      .notNull(),
+    realName: varchar("realName", { length: 50 }),
+    studentId: varchar("studentId", { length: 10 }),
+    admissionYear: smallint("admissionYear"),
+    departmentId: integer("departmentId"),
+    verifiedEmail: varchar("verifiedEmail", { length: 320 }),
+
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt")
+      .defaultNow()
+      .$onUpdateFn(() => new Date())
+      .notNull(),
+    lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("users_studentId_unique")
+      .on(table.studentId)
+      .where(sql`"studentId" IS NOT NULL`),
+    uniqueIndex("users_verifiedEmail_unique")
+      .on(table.verifiedEmail)
+      .where(sql`"verifiedEmail" IS NOT NULL`),
+    index("users_status_idx").on(table.status),
+  ]
+);
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// 사용자 프로필 테이블
+// ============================================================================
+// 사용자 프로필 (users 1:1)
+// users.departmentId 가 정식. profiles.department(자유문자열)는 @deprecated.
+// ============================================================================
 export const profiles = pgTable("profiles", {
   id: serial("id").primaryKey(),
   userId: integer("userId").notNull().unique(),
-  department: varchar("department", { length: 100 }),
+  department: varchar("department", { length: 100 }), // @deprecated — users.departmentId 사용
   grade: varchar("grade", { length: 20 }).$type<"1" | "2" | "3" | "4" | "대학원">(),
   bio: text("bio"),
   keywords: text("keywords"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().$onUpdateFn(() => new Date()).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .defaultNow()
+    .$onUpdateFn(() => new Date())
+    .notNull(),
 });
 
 export type Profile = typeof profiles.$inferSelect;
 export type InsertProfile = typeof profiles.$inferInsert;
 
-// 모집 게시글 테이블
+// ============================================================================
+// 학교 이메일 인증 — 6자리 코드, 해시 저장, attempts ≤ 5, 5분 만료
+// ============================================================================
+export const emailVerifications = pgTable(
+  "emailVerifications",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    email: varchar("email", { length: 320 }).notNull(),
+    codeHash: varchar("codeHash", { length: 128 }).notNull(),
+    attempts: smallint("attempts").default(0).notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    verifiedAt: timestamp("verifiedAt"),
+    consumedAt: timestamp("consumedAt"),
+    ipAddress: varchar("ipAddress", { length: 45 }),
+    userAgent: text("userAgent"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [
+    index("emailVerifications_email_createdAt_idx").on(
+      table.email,
+      table.createdAt
+    ),
+    index("emailVerifications_userId_idx").on(table.userId),
+  ]
+);
+
+export type EmailVerification = typeof emailVerifications.$inferSelect;
+export type InsertEmailVerification = typeof emailVerifications.$inferInsert;
+
+// ============================================================================
+// 검증 토큰 — 이메일 인증 통과 후 회원가입 완료 사이 1회용 증거
+// ============================================================================
+export const verificationTokens = pgTable(
+  "verificationTokens",
+  {
+    jti: varchar("jti", { length: 64 }).primaryKey(),
+    userId: integer("userId").notNull(),
+    purpose: varchar("purpose", { length: 40 })
+      .$type<"school_email">()
+      .notNull(),
+    verificationId: integer("verificationId").notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    consumedAt: timestamp("consumedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("verificationTokens_userId_idx").on(table.userId)]
+);
+
+export type VerificationToken = typeof verificationTokens.$inferSelect;
+export type InsertVerificationToken = typeof verificationTokens.$inferInsert;
+
+// ============================================================================
+// Refresh Token — Access/Refresh 분리 + 회전 + 블랙리스트 (Step 6-b 에서 사용)
+// ============================================================================
+export const refreshTokens = pgTable(
+  "refreshTokens",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    tokenHash: varchar("tokenHash", { length: 128 }).notNull().unique(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    revokedAt: timestamp("revokedAt"),
+    revokedReason: varchar("revokedReason", { length: 40 }).$type<
+      "rotation" | "logout" | "reuse_detected" | "admin"
+    >(),
+    replacedBy: integer("replacedBy"),
+    ipAddress: varchar("ipAddress", { length: 45 }),
+    userAgent: text("userAgent"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("refreshTokens_userId_idx").on(table.userId)]
+);
+
+export type RefreshToken = typeof refreshTokens.$inferSelect;
+export type InsertRefreshToken = typeof refreshTokens.$inferInsert;
+
+// ============================================================================
+// 감사 로그
+// ============================================================================
+export const auditLog = pgTable(
+  "auditLog",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId"),
+    action: varchar("action", { length: 60 }).notNull(),
+    ipAddress: varchar("ipAddress", { length: 45 }),
+    userAgent: text("userAgent"),
+    metadata: text("metadata"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [
+    index("auditLog_userId_createdAt_idx").on(table.userId, table.createdAt),
+    index("auditLog_action_createdAt_idx").on(table.action, table.createdAt),
+  ]
+);
+
+export type AuditLog = typeof auditLog.$inferSelect;
+export type InsertAuditLog = typeof auditLog.$inferInsert;
+
+// ============================================================================
+// 모집 게시글
+// ============================================================================
 export const posts = pgTable("posts", {
   id: serial("id").primaryKey(),
   authorId: integer("authorId").notNull(),
-  category: varchar("category", { length: 50 }).$type<"동아리" | "학회" | "스터디">().notNull(),
+  category: varchar("category", { length: 50 })
+    .$type<"동아리" | "학회" | "스터디">()
+    .notNull(),
   title: varchar("title", { length: 200 }).notNull(),
   content: text("content").notNull(),
   capacity: integer("capacity").notNull().default(10),
   deadline: timestamp("deadline"),
   keywords: text("keywords"),
-  imageUrl: text("imageUrl"), // 게시글 대표 이미지 URL
-  meetingType: varchar("meetingType", { length: 50 }).$type<"온라인" | "오프라인" | "온오프라인" | "미정">().default("미정").notNull(),
-  status: varchar("status", { length: 20 }).$type<"모집중" | "마감">().default("모집중").notNull(),
+  imageUrl: text("imageUrl"),
+  meetingType: varchar("meetingType", { length: 50 })
+    .$type<"온라인" | "오프라인" | "온오프라인" | "미정">()
+    .default("미정")
+    .notNull(),
+  status: varchar("status", { length: 20 })
+    .$type<"모집중" | "마감">()
+    .default("모집중")
+    .notNull(),
   viewCount: integer("viewCount").default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().$onUpdateFn(() => new Date()).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .defaultNow()
+    .$onUpdateFn(() => new Date())
+    .notNull(),
 });
 
 export type Post = typeof posts.$inferSelect;
 export type InsertPost = typeof posts.$inferInsert;
 
-// [NEW] 댓글 테이블
+// ============================================================================
+// 댓글
+// ============================================================================
 export const comments = pgTable("comments", {
   id: serial("id").primaryKey(),
   postId: integer("postId").notNull(),
   authorId: integer("authorId").notNull(),
-  parentId: integer("parentId"), // 답글(대댓글) 처리를 위한 부모 댓글 ID
+  parentId: integer("parentId"),
   content: text("content").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().$onUpdateFn(() => new Date()).notNull(),
+  updatedAt: timestamp("updatedAt")
+    .defaultNow()
+    .$onUpdateFn(() => new Date())
+    .notNull(),
 });
 
 export type Comment = typeof comments.$inferSelect;
 export type InsertComment = typeof comments.$inferInsert;
 
-// [NEW] 좋아요 테이블 (사용자와 게시물 연결)
+// ============================================================================
+// 좋아요 / 북마크
+// ============================================================================
 export const likes = pgTable("likes", {
   id: serial("id").primaryKey(),
   userId: integer("userId").notNull(),
@@ -82,7 +261,6 @@ export const likes = pgTable("likes", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
-// [NEW] 북마크 테이블 (사용자가 저장한 게시물)
 export const bookmarks = pgTable("bookmarks", {
   id: serial("id").primaryKey(),
   userId: integer("userId").notNull(),
@@ -90,17 +268,25 @@ export const bookmarks = pgTable("bookmarks", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
-// 신청 테이블
+// ============================================================================
+// 신청
+// ============================================================================
 export const applications = pgTable(
   "applications",
   {
     id: serial("id").primaryKey(),
     postId: integer("postId").notNull(),
     applicantId: integer("applicantId").notNull(),
-    introduction: text("introduction"), // 한 줄 소개
-    status: varchar("status", { length: 20 }).$type<"대기중" | "수락" | "거절">().default("대기중").notNull(),
+    introduction: text("introduction"),
+    status: varchar("status", { length: 20 })
+      .$type<"대기중" | "수락" | "거절">()
+      .default("대기중")
+      .notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().$onUpdateFn(() => new Date()).notNull(),
+    updatedAt: timestamp("updatedAt")
+      .defaultNow()
+      .$onUpdateFn(() => new Date())
+      .notNull(),
   },
   (table) => [
     uniqueIndex("unique_application").on(table.postId, table.applicantId),
@@ -110,12 +296,14 @@ export const applications = pgTable(
 export type Application = typeof applications.$inferSelect;
 export type InsertApplication = typeof applications.$inferInsert;
 
-// 메시지(쪽지) 테이블
+// ============================================================================
+// 쪽지
+// ============================================================================
 export const messages = pgTable("messages", {
   id: serial("id").primaryKey(),
   senderId: integer("senderId").notNull(),
   receiverId: integer("receiverId").notNull(),
-  postId: integer("postId"), // 어떤 모집글 관련 메시지인지 (옵션)
+  postId: integer("postId"),
   content: text("content").notNull(),
   isRead: integer("isRead").$type<0 | 1>().default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

@@ -29,7 +29,7 @@
 | **프론트엔드** | React 19.2, Vite 7, wouter (라우팅), Tailwind CSS 4 + shadcn/ui (40+ Radix 컴포넌트), Framer Motion, React Hook Form + Zod |
 | **상태 관리** | tRPC + React Query (서버 상태), React Context (테마) |
 | **백엔드** | Express 4, tRPC 11, Drizzle ORM, Nodemailer (SMTP), jose (JWT) |
-| **인증** | Kakao OAuth 2.0 + HttpOnly 쿠키 + JWT (1년 유효) |
+| **인증** | Kakao OAuth 2.0 + HttpOnly 쿠키 + JWT (현재 1년 단일; Access/Refresh 분리 예정) + 학교 이메일 인증 (6자리 코드, SHA-256 해시) |
 | **데이터베이스** | PostgreSQL |
 | **테스트** | Vitest |
 | **패키지 매니저** | pnpm 10.4.1 |
@@ -54,15 +54,18 @@ hufs-global-community/
 │
 ├── server/                  # Express + tRPC 백엔드
 │   ├── _core/
-│   │   ├── index.ts         # 서버 진입점
-│   │   ├── trpc.ts          # 미들웨어 (publicProcedure / protectedProcedure / adminProcedure)
-│   │   ├── context.ts       # JWT 검증 + 사용자 조회
-│   │   ├── oauth.ts         # Kakao OAuth 콜백
-│   │   ├── cookies.ts       # 쿠키 설정
-│   │   └── env.ts           # 환경변수 파싱
-│   ├── routers.ts           # tRPC 라우터 통합
-│   ├── db.ts                # DB 접근 함수 (~1600 LOC)
-│   ├── email.ts             # SMTP 인증 코드 발송
+│   │   ├── index.ts            # 서버 진입점 + 부트업 검증 / CORS 빌더
+│   │   ├── trpc.ts             # 4단계 미들웨어 (public / protected / protectedVerified / admin)
+│   │   ├── context.ts          # JWT 검증 + 사용자 조회
+│   │   ├── oauth.ts            # Kakao OAuth 콜백 + 가입 상태 기반 리다이렉트
+│   │   ├── cookies.ts          # 쿠키 설정
+│   │   ├── env.ts              # 환경변수 게이트웨이 + JWT/SMTP/CORS 헬퍼
+│   │   ├── rateLimit.ts        # 메모리 기반 sliding window
+│   │   └── verificationToken.ts # 검증 토큰 JWT 발급/검증
+│   ├── routers.ts           # tRPC 라우터 통합 (auth / department / profile / post / comment / application / message / admin / upload)
+│   ├── db.ts                # DB 접근 함수
+│   ├── email.ts             # SMTP transporter + 도메인 검증 + 코드 생성·해시·발송
+│   ├── storage.ts           # 이미지 업로드
 │   ├── community.test.ts    # 통합 테스트
 │   └── auth.logout.test.ts  # 로그아웃 테스트
 │
@@ -71,9 +74,15 @@ hufs-global-community/
 │   └── types.ts
 │
 ├── drizzle/                 # ORM 스키마 & 마이그레이션
-│   ├── schema.ts            # 7개 테이블 정의
-│   ├── 0000_*.sql ~ 0003_*.sql
+│   ├── schema.ts            # 11개 테이블 정의 (users, profiles, posts, comments, likes, bookmarks,
+│   │                        #  applications, messages, departments, emailVerifications,
+│   │                        #  verificationTokens, refreshTokens, auditLog)
+│   ├── 0000_*.sql ~ 0004_*.sql
+│   ├── seeds/               # 데이터 시드 (학과 마스터 등) — pnpm db:seed
+│   ├── _archive/            # drizzle-kit 흐름에서 제외된 참고용 SQL
 │   └── meta/
+├── scripts/                 # 운영 유틸 스크립트
+│   └── applySeeds.ts
 │
 ├── patches/                 # wouter@3.7.1 패치
 ├── client copy/             # 이전 버전 아카이브 (빌드 대상 아님, 정리 필요)
@@ -89,58 +98,65 @@ hufs-global-community/
 
 ## 데이터베이스 스키마
 
-`drizzle/schema.ts`에 정의된 7개 주요 테이블:
+`drizzle/schema.ts`에 정의:
 
-### users
+### users — 정체성 + 가입 상태 머신
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | id | serial PK | |
 | openId | varchar UNIQUE | Kakao OAuth ID |
-| name, email, loginMethod | varchar | |
+| name, email, loginMethod | varchar | Kakao 닉네임·이메일 (참고용) |
 | role | enum | `user` \| `admin` |
-| isVerified | 0/1 | 학교 이메일 검증 여부 |
-| verifiedEmail | text | 인증된 이메일 |
+| **status** | enum | `pending` \| `verified` \| `disabled` — 권한 미들웨어가 분기 |
+| **realName** | varchar(50) | 실명 (가입 단계 입력) |
+| **studentId** | varchar(10) UNIQUE† | 학번 |
+| **admissionYear** | smallint | 입학년도 |
+| **departmentId** | int FK → departments | 학과 (정식 소유자) |
+| **verifiedEmail** | varchar(320) UNIQUE† | 인증 통과한 `@hufs.ac.kr` 이메일 |
+| avatarUrl | text | 프로필 이미지 |
 | createdAt, updatedAt, lastSignedIn | timestamp | |
 
-### profiles (users 1:1)
-- userId UNIQUE FK
-- department: 17개 학과 중 선택
-- grade: `1` ~ `4` 또는 `대학원`
-- bio: 500자 이내
-- keywords: JSON 배열 (최대 10개)
+† partial unique — NULL 은 충돌 무관, 채워지면 1인 1계정 보장
 
-### posts
-- authorId FK
-- category: `동아리` \| `학회` \| `스터디`
-- title (200자), content
-- capacity (1~999), deadline
-- keywords (JSON 배열)
-- meetingType: `온라인` \| `오프라인` \| `온오프라인` \| `미정`
-- status: `모집중` \| `마감`
-- viewCount
+### departments — 학과 마스터 (시드)
+- 한국외대 글로벌캠 학과 34개 (`pnpm db:seed` 로 적용)
 
-### applications (중복 신청 방지)
-- postId + applicantId **UNIQUE 제약**
-- introduction: 한 줄 소개
-- status: `대기중` \| `수락` \| `거절`
+### profiles (users 1:1) — 자유 변경 영역
+- bio (200자), grade, keywords (JSON 배열, 최대 10개)
+- `department` 자유문자열 컬럼은 deprecated — `users.departmentId` 사용
 
-### emailVerifications
-- 6자리 코드, 5분 유효
+### emailVerifications — 학교 이메일 인증 코드
+- userId, email, codeHash (SHA-256), attempts ≤ 5, expiresAt (+5분), verifiedAt, consumedAt, ipAddress
 
-### messages
-- senderId, receiverId, postId(optional)
-- isRead 플래그
+### verificationTokens — 검증 토큰 1회용 보장
+- jti PK (JWT 의 jti), userId, purpose, verificationId, expiresAt, consumedAt
+
+### refreshTokens — Access/Refresh 회전·블랙리스트 (Step 6-b 에서 사용)
+- tokenHash UNIQUE, revokedAt, revokedReason, replacedBy
+
+### auditLog — 감사 로그
+- userId, action, ipAddress, userAgent, metadata
+
+### posts / comments / likes / bookmarks / applications / messages
+- 기존 콘텐츠/상호작용 테이블 (변경 없음)
+- `applications`: `(postId, applicantId)` UNIQUE 로 중복 신청 차단
 
 ### 관계도
 
 ```
+departments ─ 1:N → users (departmentId)
 users ─┬─ 1:1 → profiles
        ├─ 1:N → posts (authorId)
+       ├─ 1:N → comments (authorId)
+       ├─ 1:N → likes, bookmarks
        ├─ 1:N → applications (applicantId)
        ├─ 1:N → emailVerifications
+       ├─ 1:N → verificationTokens
+       ├─ 1:N → refreshTokens
+       ├─ 1:N → auditLog
        └─ 1:N → messages (sender/receiver)
 
-posts ─┬─ 1:N → applications (postId)
+posts ─┬─ 1:N → comments, likes, bookmarks, applications
        └─ 1:N → messages (postId)
 ```
 
@@ -153,9 +169,13 @@ posts ─┬─ 1:N → applications (postId)
 ### `auth`
 - `me` — 현재 로그인 사용자 조회
 - `logout` — 쿠키 삭제
-- `requestEmailVerification` — 인증 코드 발송 (5분 유효)
-- `verifyEmailCode` — 코드 검증
+- `requestEmailVerification` — 학교 이메일 인증 코드 발송 (도메인 강제, Rate limit, 5분 유효)
+- `verifyEmailCode` — 코드 검증 + 검증 토큰(JWT 30분) 발급
+- `completeRegistration` — 검증 토큰 + 실명·학번·학과·입학년도 → `status='verified'` 전환 (트랜잭션)
 - `getSmtpStatus` — SMTP 설정 상태
+
+### `department`
+- `list` — 학과 마스터 (publicProcedure, 회원가입·프로필 폼용)
 
 ### `profile`
 - `get` / `getByUserId` / `upsert`
@@ -180,35 +200,66 @@ posts ─┬─ 1:N → applications (postId)
 ### `message`
 - `send` / `list` / `listConversations` / `markAsRead`
 
-### 인증 흐름
+### 인증 흐름 (가입 상태 머신)
 
-1. Kakao OAuth → `server/_core/oauth.ts`에서 토큰 교환
-2. 사용자 정보 조회 후 DB upsert
-3. JWT 발급 (`jose`, 1년 유효)
-4. HttpOnly 쿠키에 저장
-5. 이후 요청은 `server/_core/context.ts`에서 쿠키 → JWT 검증 → `ctx.user` 주입
-6. `server/_core/trpc.ts`의 미들웨어 3종으로 권한 분리:
-   - `publicProcedure` (인증 불필요)
-   - `protectedProcedure` (로그인 필수)
-   - `adminProcedure` (관리자 전용)
+```
+   카카오 로그인
+        ↓
+   /api/oauth/callback   ─ upsertUser (신규: status='pending')
+                          ─ JWT 발급 → HttpOnly 쿠키
+                          ─ 분기 리다이렉트
+                             ├─ pending  → /onboarding/email
+                             ├─ verified → /
+                             └─ disabled → 쿠키 삭제 + /?error=account_disabled
+
+   /onboarding/email     → auth.requestEmailVerification
+   /onboarding/verify    → auth.verifyEmailCode → 검증 토큰(JWT 30분) 발급
+   /onboarding/profile   → auth.completeRegistration → status='verified' 전환
+        ↓
+   정회원 (모든 콘텐츠 액션 가능)
+```
+
+### 권한 미들웨어 (4단계)
+- `publicProcedure` — 누구나 (게시글 조회 등)
+- `protectedProcedure` — 로그인 필수 (status 무관) — PENDING 사용자의 가입 흐름·본인 정보 조회
+- `protectedVerifiedProcedure` — status='verified' 필수 — 글쓰기, 신청, 쪽지 등 콘텐츠 액션
+- `adminProcedure` — role='admin'
+
+모든 보호 미들웨어는 `status='disabled'` 사용자를 일괄 거부.
+
+### 보안 정책 요약
+- `@hufs.ac.kr` 도메인 강제 검증
+- 6자리 코드 SHA-256 해시 저장 + attempts ≤ 5 + 5분 만료
+- 이메일/IP 기반 Rate limit (메모리 sliding window)
+- 검증 토큰 1회용 (JWT exp + DB consumedAt + payload userId 일치 검증)
+- 학번/학교 이메일 partial UNIQUE — 1인 1계정 보장
+- 트랜잭션으로 모든 mutation 묶기 + race condition 처리
+- Timing-safe 코드 비교 (`crypto.timingSafeEqual`)
+- 운영에서 `JWT_SECRET` 미설정 시 부트업 throw
+- CORS 화이트리스트 (`CORS_ALLOWED_ORIGINS` 환경변수)
 
 ---
 
 ## 프론트엔드 페이지
 
-`client/src/App.tsx`에 정의된 9개 라우트:
+`client/src/App.tsx`에 정의:
 
 | 경로 | 페이지 | 핵심 기능 |
 |---|---|---|
 | `/` | Home | 히어로 배너 + 카테고리별 최신글 + 개인화 추천 |
 | `/board` | Board | 24개/페이지, 카테고리 · 검색 · 정렬 · 상태 필터 |
-| `/post/new` | PostForm | 게시글 작성 (Zod 검증) |
+| `/post/new` | PostForm | 게시글 작성 (verified 필요) |
 | `/post/:id` | PostDetail | 신청, 신청자 목록 모달 (작성자), 쪽지 |
 | `/post/:id/edit` | PostForm | 게시글 수정 |
-| `/profile` | Profile | 학과·학년·소개·키워드(태그 자동완성) |
-| `/mypage` | MyPage | 내 글 / 신청 내역 탭, 학교 인증 배지 |
+| `/profile` | Profile | 학과(`department.list`) · 학년 · 소개 · 키워드, 가입 정보 읽기 전용 카드 |
+| `/mypage` | MyPage | 내 글 / 신청 / 북마크 탭, 학교 인증 배지 |
 | `/messages` | Messages | 대화 목록 + 1:1 스레드 (자동 읽음 처리) |
 | `/admin` | Admin | 관리자 전용 사용자 관리 |
+| `/onboarding/email` | OnboardingEmail | 카카오 가입 직후 — 학교 이메일 입력 |
+| `/onboarding/verify` | OnboardingVerify | 6자리 OTP 입력 (input-otp) |
+| `/onboarding/profile` | OnboardingProfile | 실명·학번·학과·입학년도 → 가입 완료 |
+
+전역 `<OnboardingGuard>` 가 PENDING 사용자를 onboarding 외 경로 진입 시 강제 리다이렉트.
 
 ---
 
@@ -268,12 +319,37 @@ pnpm run dev          # 개발 서버(프론트+백) 실행
 
 ## 환경 변수
 
-| 변수 | 설명 |
-|---|---|
-| `DATABASE_URL` | PostgreSQL 연결 문자열 |
-| `JWT_SECRET` | JWT 서명 비밀키 |
-| `KAKAO_CLIENT_ID` | Kakao Developers REST API 키 |
-| `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` | 이메일 인증용 SMTP 설정 |
+| 변수 | 필수 시점 | 설명 |
+|---|---|---|
+| `DATABASE_URL` | 항상 | PostgreSQL 연결 문자열 |
+| `JWT_SECRET` | **운영 필수** | JWT 서명 비밀키. 미설정 시 운영 부트업 단계에서 서버 종료. 권장: `openssl rand -base64 48` |
+| `VITE_KAKAO_CLIENT_ID` | 항상 | Kakao Developers REST API 키 |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` / `SMTP_SECURE` | **운영 필수** | 학교 이메일 인증 코드 발송. 미설정 시 콘솔 출력으로 폴백되어 사용자에게 도달 안 함 |
+| `CORS_ALLOWED_ORIGINS` | 외부 도메인 호출 시 | 쉼표 구분. 비어 있으면 same-origin 만 허용 |
+| `CLOUDINARY_*` | 이미지 업로드 사용 시 | Cloudinary 자격증명 |
+| `OWNER_OPEN_ID` | 선택 | 이 카카오 openId 사용자는 자동 admin 권한 부여 |
+
+자세한 예시는 [.env.example](.env.example) 참조.
+
+---
+
+## 데이터베이스 마이그레이션 / 시드 적용
+
+### 마이그레이션 (DDL)
+`drizzle/schema.ts` 변경분으로 SQL 자동 생성 + 적용:
+
+```bash
+pnpm run db:push       # = drizzle-kit generate && drizzle-kit migrate
+```
+
+> 수동 SQL 참고: 인증 시스템 재설계의 첫 시안은 [`drizzle/_archive/0005_auth_redesign_REFERENCE.sql`](drizzle/_archive/0005_auth_redesign_REFERENCE.sql) 에 보존되어 있습니다. drizzle-kit 흐름과 분리되어 직접 실행되지 않습니다.
+
+### 시드 (데이터)
+학과 마스터 같은 정적 데이터 적용:
+
+```bash
+pnpm run db:seed       # drizzle/seeds/*.sql 을 알파벳 순서로 적용 (idempotent)
+```
 
 ---
 
@@ -294,9 +370,30 @@ pnpm run test       # Vitest 기반 통합 테스트 실행
 
 ## 프로덕션 배포 전 체크리스트
 
-- [ ] **`@hufs.ac.kr` 이메일 도메인 강제 검증 활성화**
-- [ ] **JWT_SECRET 환경변수 변경**
-- [ ] **SMTP 자격증명 설정 확인**
+### 환경변수 (P0 — 누락 시 부트업 실패 또는 기능 마비)
+- [ ] `DATABASE_URL` — PostgreSQL 연결
+- [ ] `JWT_SECRET` — 운영 미설정 시 서버 부트업이 throw. `openssl rand -base64 48` 권장
+- [ ] `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` — 인증 코드 실제 발송
+- [ ] `CORS_ALLOWED_ORIGINS` — 외부 도메인에서 호출하는 경우. same-origin 배포면 생략 가능
+
+### 데이터베이스
+- [ ] `pnpm run db:push` 실행 — `drizzle/schema.ts` 기반 DDL 동기화 (Step 1 의 인증 시스템 재설계 반영)
+- [ ] `pnpm run db:seed` 실행 — 학과 마스터 시드 (회원가입 시 학과 선택에 필수)
+
+### 코드 상태
+- [x] `@hufs.ac.kr` 이메일 도메인 강제 검증 (Step 3 완료)
+- [x] 6자리 코드 SHA-256 해시 저장 + attempts ≤ 5 (Step 3 완료)
+- [x] Rate limit — 이메일/IP 다중 윈도우 (Step 3 완료)
+- [x] 검증 토큰 1회용 (JWT 30분 + DB consumedAt) (Step 4-a 완료)
+- [x] 가입 상태 머신 (`pending → verified`) + 권한 미들웨어 4단계 (Step 2 완료)
+- [x] OAuth 콜백 → onboarding 자동 리다이렉트 (Step 5-a 완료)
+- [x] CORS 화이트리스트 빌더 + 부트업 검증 로그 (Step A 완료)
+
+### 후속 권장 (P1)
+- [ ] AuditLog 적재 — 테이블은 생성됨, INSERT 코드 미구현
+- [ ] Access(30분) / Refresh(14일) 토큰 분리 + 회전 — 현재 단일 1년 JWT
+- [ ] `admin.*` 라우터를 `adminProcedure` 로 일관화
+- [ ] 통합 테스트 갱신 — 새 가입 흐름 시나리오 반영
 - [ ] **client copy/ 폴더 삭제 및 정리**
 
 
