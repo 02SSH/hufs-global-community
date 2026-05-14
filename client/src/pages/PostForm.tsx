@@ -38,7 +38,7 @@ export default function PostForm() {
   const [category, setCategory] = useState<Category>("동아리");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
-  const [capacity, setCapacity] = useState(10);
+  const [capacity, setCapacity] = useState<number | string>(10);
   const [deadline, setDeadline] = useState("");
   const [meetingType, setMeetingType] = useState<MeetingType>("미정");
   const [keywords, setKeywords] = useState<string[]>([]);
@@ -145,7 +145,7 @@ export default function PostForm() {
       category,
       title: title.trim(),
       content: content.trim(),
-      capacity,
+      capacity: typeof capacity === "string" ? parseInt(capacity) || 1 : capacity,
       deadline: deadline ? new Date(deadline).toISOString() : undefined,
       meetingType,
       keywords,
@@ -274,7 +274,7 @@ export default function PostForm() {
             <div className="grid grid-cols-2 gap-6">
               <div className="space-y-2">
                 <Label htmlFor="capacity" className="font-bold">모집 인원 *</Label>
-                <Input id="capacity" type="number" value={capacity} onChange={(e) => setCapacity(parseInt(e.target.value) || 1)} min={1} max={999} className="h-12 rounded-xl" required />
+                <Input id="capacity" type="number" value={capacity} onChange={(e) => setCapacity(e.target.value)} min={1} max={999} className="h-12 rounded-xl" required />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="deadline" className="font-bold">마감 일시 (선택)</Label>
