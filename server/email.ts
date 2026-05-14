@@ -7,17 +7,17 @@
  *   - 만료: 5분
  *   - attempts: 최대 5회 (초과 시 VERIFICATION_ATTEMPTS_EXCEEDED)
  *   - 1회용: consumedAt 마킹 후 같은 row 재사용 불가
- *   - 동일 사용자가 새 코드 요청 시 이전 미사용 row 는 별도 정리 없이 자연 만료
  */
 
 import crypto from "node:crypto";
 import dns from "node:dns";
 import nodemailer, { Transporter } from "nodemailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
-import { ENV, isSmtpConfigured } from "./_core/env";
+import { Resend } from "resend";
+import { ENV, isEmailConfigured, isSmtpConfigured } from "./_core/env";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 상수 — 변경 시 README/문서 동기화 필요
+// 상수
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const HUFS_DOMAIN = "@hufs.ac.kr";
@@ -25,36 +25,26 @@ export const CODE_TTL_MS = 5 * 60_000; // 5분
 export const MAX_ATTEMPTS = 5;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 도메인 검증 — 가입 흐름의 첫 번째 게이트
+// 유틸리티
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** 학교 이메일 도메인이 맞으면 정규화된 이메일을 반환, 아니면 null */
 export function normalizeSchoolEmail(raw: string): string | null {
   const trimmed = raw.trim().toLowerCase();
   if (!trimmed) return null;
-  // 매우 단순한 형태 검증: local@hufs.ac.kr
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return null;
   if (!trimmed.endsWith(HUFS_DOMAIN)) return null;
   return trimmed;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 코드 생성 / 해시
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** 암호학적으로 안전한 6자리 숫자 코드 */
 export function generateCode(): string {
-  // crypto.randomInt 는 균등 분포 보장 (Math.random 대비)
   const n = crypto.randomInt(0, 1_000_000);
   return n.toString().padStart(6, "0");
 }
 
-/** 코드의 SHA-256 해시 (hex) */
 export function hashCode(code: string): string {
   return crypto.createHash("sha256").update(code).digest("hex");
 }
 
-/** 평문 비교 대신 해시 비교 (타이밍 안전) */
 export function verifyCodeHash(plain: string, stored: string): boolean {
   const a = Buffer.from(hashCode(plain), "hex");
   const b = Buffer.from(stored, "hex");
@@ -63,11 +53,17 @@ export function verifyCodeHash(plain: string, stored: string): boolean {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// SMTP transporter — 한 번 만들고 재사용
+// Clients — Lazy Loading
 // ─────────────────────────────────────────────────────────────────────────────
 
-let _transporter: Transporter | null = null;
+let _resend: Resend | null = null;
+function getResend(): Resend | null {
+  if (!ENV.resendApiKey) return null;
+  if (!_resend) _resend = new Resend(ENV.resendApiKey);
+  return _resend;
+}
 
+let _transporter: Transporter | null = null;
 function getTransporter(): Transporter | null {
   if (_transporter) return _transporter;
   if (!isSmtpConfigured()) return null;
@@ -80,7 +76,6 @@ function getTransporter(): Transporter | null {
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
     socketTimeout: 15_000,
-    // DNS 룩업 단계에서 IPv4만 사용하도록 강제 (Render IPv6 이슈 해결)
     lookup: (hostname, opts, callback) => {
       dns.lookup(hostname, { family: 4 }, callback);
     },
@@ -89,31 +84,10 @@ function getTransporter(): Transporter | null {
   return _transporter;
 }
 
-/** SMTP 상태 조회 — 관리자 디버깅용 */
-export async function getSmtpStatus(): Promise<{
-  configured: boolean;
-  ready: boolean;
-  error?: string;
-}> {
-  if (!isSmtpConfigured()) return { configured: false, ready: false };
-  const t = getTransporter();
-  if (!t) return { configured: true, ready: false };
-  try {
-    await t.verify();
-    return { configured: true, ready: true };
-  } catch (e) {
-    return { configured: true, ready: false, error: (e as Error).message };
-  }
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // 발송
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * 인증 코드 메일 발송. SMTP 미설정 시 콘솔에 출력하고 끝낸다(개발 환경).
- * 발송 실패는 throw — 호출자가 적절히 처리.
- */
 export async function sendVerificationEmail(
   to: string,
   code: string
@@ -133,19 +107,38 @@ export async function sendVerificationEmail(
     "— HUFSquare 운영팀",
   ].join("\n");
 
+  // 1. Resend API 우선 (Render 호환성 최고)
+  const resend = getResend();
+  if (resend) {
+    try {
+      const { error } = await resend.emails.send({
+        from: "HUFSquare <onboarding@resend.dev>", // 커스텀 도메인 설정 전에는 이 주소 사용 가능
+        to,
+        subject,
+        text,
+      });
+      if (error) throw error;
+      console.log(`[email] Resend 발송 성공: to=${to}`);
+      return;
+    } catch (e) {
+      console.error("[email] Resend 발송 실패:", e);
+      // 실패 시 SMTP 로 폴백 시도
+    }
+  }
+
+  // 2. SMTP 폴백 (로컬 환경 등)
   const transporter = getTransporter();
-  if (!transporter) {
-    // 개발 환경 폴백: 콘솔에 그대로 출력
-    console.warn(
-      `[email] SMTP 미설정 — 콘솔 모드로 발송. to=${to}, code=${code}`
-    );
+  if (transporter) {
+    await transporter.sendMail({
+      from: ENV.smtpFrom,
+      to,
+      subject,
+      text,
+    });
+    console.log(`[email] SMTP 발송 성공: to=${to}`);
     return;
   }
 
-  await transporter.sendMail({
-    from: ENV.smtpFrom,
-    to,
-    subject,
-    text,
-  });
+  // 3. 둘 다 없으면 콘솔 출력 (개발용)
+  console.warn(`[email] 발송 수단 없음 — 콘솔 출력. to=${to}, code=${code}`);
 }

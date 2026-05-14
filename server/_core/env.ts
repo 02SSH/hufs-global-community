@@ -18,6 +18,7 @@ export const ENV = {
   cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME ?? "",
   cloudinaryApiKey: process.env.CLOUDINARY_API_KEY ?? "",
   cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET ?? "",
+  resendApiKey: process.env.RESEND_API_KEY ?? "",
 
   // ─── SMTP ────────────────────────────────────────────────────────────────
   smtpHost: process.env.SMTP_HOST ?? "",
@@ -70,6 +71,9 @@ export function getJwtSecret(): Uint8Array {
 
 export const isSmtpConfigured = (): boolean =>
   Boolean(ENV.smtpHost && ENV.smtpUser && ENV.smtpPass);
+
+export const isEmailConfigured = (): boolean =>
+  Boolean(ENV.resendApiKey || isSmtpConfigured());
 
 /** 부트업 시 SMTP 상태를 로그로 남긴다. 운영에서 미설정이면 경고. */
 export function logSmtpStatus(): void {
