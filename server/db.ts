@@ -1,4 +1,4 @@
-import { and, desc, eq, like, or, sql, inArray, gte, lt } from "drizzle-orm";
+import { and, desc, eq, like, or, sql, inArray, gte, lt, isNotNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import {
@@ -244,6 +244,11 @@ export async function listPosts(opts: {
             .where(eq(profiles.department, opts.department))
         )
       );
+    }
+
+    // 마감임박 정렬 시 마감 기한이 있는 글만 보기
+    if (opts.sort === "deadline") {
+      conditions.push(isNotNull(posts.deadline));
     }
 
     const orderByExpr =                          
