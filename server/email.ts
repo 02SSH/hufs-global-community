@@ -76,7 +76,11 @@ function getTransporter(): Transporter | null {
     port: ENV.smtpPort,
     secure: ENV.smtpSecure,
     auth: { user: ENV.smtpUser, pass: ENV.smtpPass },
-    connectionTimeout: 20_000,
+    connectionTimeout: 10_000, // 10초
+    greetingTimeout: 10_000,   // 10초
+    socketTimeout: 15_000,     // 15초
+    // ENETUNREACH IPv6 문제를 해결하기 위해 IPv4 강제
+    family: 4,
   };
   _transporter = nodemailer.createTransport(options);
   return _transporter;
