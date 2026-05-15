@@ -19,6 +19,7 @@ export const ENV = {
   cloudinaryApiKey: process.env.CLOUDINARY_API_KEY ?? "",
   cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET ?? "",
   resendApiKey: process.env.RESEND_API_KEY ?? "",
+  resendFrom: process.env.RESEND_FROM ?? process.env.SMTP_FROM ?? "HUFSquare <noreply@hufsquare.local>",
 
   // ─── SMTP ────────────────────────────────────────────────────────────────
   smtpHost: process.env.SMTP_HOST ?? "",

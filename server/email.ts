@@ -136,7 +136,7 @@ export async function sendVerificationEmail(
   if (resend) {
     try {
       const { error } = await resend.emails.send({
-        from: "HUFSquare <onboarding@resend.dev>", // 커스텀 도메인 설정 전에는 이 주소 사용 가능
+        from: ENV.resendFrom,
         to,
         subject,
         text,
