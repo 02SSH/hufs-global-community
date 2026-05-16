@@ -62,6 +62,32 @@ export default function Home() {
 
   return (
     <Layout>
+      {/* 프로필 설정 유도 배너 */}
+      {isAuthenticated && profile && (!profile.profile?.grade || !profile.profile?.keywords) && (
+        <section className="container pt-6">
+          <div className="bg-gradient-to-r from-primary/20 to-secondary/10 border border-primary/20 rounded-2xl p-4 md:p-6 flex flex-col md:flex-row items-center justify-between gap-4 shadow-sm animate-in fade-in slide-in-from-top-4 duration-500">
+            <div className="flex items-center gap-4 text-center md:text-left">
+              <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center shrink-0">
+                <Sparkles className="w-5 h-5 text-primary" />
+              </div>
+              <div>
+                <p className="font-bold text-foreground">
+                  반가워요, {user?.name}님! 👋
+                </p>
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  프로필을 1분 만에 완성하고 나에게 꼭 맞는 활동 추천을 받아보세요.
+                </p>
+              </div>
+            </div>
+            <Link href="/profile?setup=true">
+              <Button size="lg" className="font-bold rounded-xl px-6 h-11 bg-primary hover:shadow-md transition-all">
+                프로필 완성하기
+              </Button>
+            </Link>
+          </div>
+        </section>
+      )}
+
       {/* Hero Banner Section */}
       <section className="container pt-6 pb-10">
         <div className="bg-slate-900 rounded-3xl p-10 md:p-14 relative overflow-hidden flex flex-col md:flex-row items-center justify-between shadow-lg">
@@ -72,7 +98,7 @@ export default function Home() {
           <div className="relative z-10 max-w-xl">
             <h1 className="text-3xl md:text-5xl font-black text-white leading-tight mb-4">
               외대생을 위한<br />
-              <span className="text-primary">스터디·프로젝트</span> 매칭
+              <span className="text-primary">동아리·학회·프로젝트</span> 매칭
             </h1>
             <p className="text-slate-300 text-lg mb-8 font-medium">
               나와 목표가 같은 팀원들을 HUFSquare에서 빠르게 찾아보세요.
@@ -98,7 +124,7 @@ export default function Home() {
                     className="font-bold rounded-full px-8 bg-primary text-primary-foreground hover:bg-primary/90"
                     onClick={() => (window.location.href = getLoginUrl())}
                   >
-                    3초만에 로그인하고 시작하기
+                    지금 바로 시작하기
                   </Button>
                   <Link href="/board">
                     <Button size="lg" variant="outline" className="font-bold rounded-full px-8 bg-white/10 text-white border-white/20 hover:bg-white/20 transition-all">

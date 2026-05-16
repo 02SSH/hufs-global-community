@@ -1166,6 +1166,20 @@ export async function completeRegistrationTx(input: {
 
     if (!updated[0]) throw new Error("USER_NOT_FOUND");
 
+    // 7) profiles 레코드 생성 (없을 경우에만)
+    const existingProfile = await tx
+      .select()
+      .from(profiles)
+      .where(eq(profiles.userId, input.userId))
+      .limit(1);
+
+    if (existingProfile.length === 0) {
+      await tx.insert(profiles).values({
+        userId: input.userId,
+        department: null, // deprecated
+      });
+    }
+
     return { user: updated[0] };
   });
 }

@@ -146,7 +146,7 @@ export default function Profile() {
   const isLoading = profileLoading || deptLoading;
   const isSetupMode = new URLSearchParams(window.location.search).get("setup") === "true";
   // 6-a: department 자유문자열 → departmentId 로 검증
-  const isFormValid = departmentId && grade && bio && keywords.length > 0 && avatarUrl;
+  const isFormValid = departmentId && grade && keywords.length > 0 && avatarUrl;
 
   const handleDeptKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!showDeptSuggestions) return;
