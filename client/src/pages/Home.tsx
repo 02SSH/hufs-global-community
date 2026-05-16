@@ -62,32 +62,6 @@ export default function Home() {
 
   return (
     <Layout>
-      {/* 프로필 설정 유도 배너 */}
-      {isAuthenticated && profile && (!profile.profile?.grade || !profile.profile?.keywords) && (
-        <section className="container pt-6">
-          <div className="bg-gradient-to-r from-primary/20 to-secondary/10 border border-primary/20 rounded-2xl p-4 md:p-6 flex flex-col md:flex-row items-center justify-between gap-4 shadow-sm animate-in fade-in slide-in-from-top-4 duration-500">
-            <div className="flex items-center gap-4 text-center md:text-left">
-              <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center shrink-0">
-                <Sparkles className="w-5 h-5 text-primary" />
-              </div>
-              <div>
-                <p className="font-bold text-foreground">
-                  반가워요, {user?.name}님! 👋
-                </p>
-                <p className="text-sm text-muted-foreground mt-0.5">
-                  프로필을 1분 만에 완성하고 나에게 꼭 맞는 활동 추천을 받아보세요.
-                </p>
-              </div>
-            </div>
-            <Link href="/profile?setup=true">
-              <Button size="lg" className="font-bold rounded-xl px-6 h-11 bg-primary hover:shadow-md transition-all">
-                프로필 완성하기
-              </Button>
-            </Link>
-          </div>
-        </section>
-      )}
-
       {/* Hero Banner Section */}
       <section className="container pt-6 pb-10">
         <div className="bg-slate-900 rounded-3xl p-10 md:p-14 relative overflow-hidden flex flex-col md:flex-row items-center justify-between shadow-lg">

@@ -39,6 +39,7 @@ export default function Profile() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [selectedDeptIndex, setSelectedDeptIndex] = useState(-1);
+  const [hasInitialized, setHasInitialized] = useState(false);
 
   const { data: profile, isLoading: profileLoading } = trpc.profile.get.useQuery(undefined, {
     enabled: isAuthenticated,
@@ -56,19 +57,24 @@ export default function Profile() {
     departmentId !== null ? departmentMap.get(departmentId) ?? "" : "";
 
   useEffect(() => {
-    if (profile) {
-      // main 의 새 구조: { profile, name, avatarUrl, email }.
-      // department 자유문자열은 Step 6-a 에서 폐기 — users.departmentId 가 정식이라 setter 호출 X.
-      const p = profile.profile;
-      setGrade((p?.grade as Grade) ?? "");
-      setBio(p?.bio ?? "");
-      try { setKeywords(JSON.parse(p?.keywords ?? "[]")); } catch { /* ignore */ }
+    if ((profile || user) && !hasInitialized) {
+      if (profile) {
+        const p = profile.profile;
+        setGrade((p?.grade as Grade) ?? "");
+        setBio(p?.bio ?? "");
+        try {
+          setKeywords(JSON.parse(p?.keywords ?? "[]"));
+        } catch {
+          /* ignore */
+        }
+      }
+      if (user) {
+        setAvatarUrl(user.avatarUrl ?? null);
+        setDepartmentId(user.departmentId ?? null);
+      }
+      setHasInitialized(true);
     }
-    if (user) {
-      setAvatarUrl(user.avatarUrl ?? null);
-      setDepartmentId(user.departmentId ?? null);
-    }
-  }, [profile, user]);
+  }, [profile, user, hasInitialized]);
 
   const upsertMutation = trpc.profile.upsert.useMutation({
     onSuccess: () => {
@@ -146,7 +152,7 @@ export default function Profile() {
   const isLoading = profileLoading || deptLoading;
   const isSetupMode = new URLSearchParams(window.location.search).get("setup") === "true";
   // 6-a: department 자유문자열 → departmentId 로 검증
-  const isFormValid = departmentId && grade && keywords.length > 0 && avatarUrl;
+  const isFormValid = departmentId && grade && keywords.length > 0;
 
   const handleDeptKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!showDeptSuggestions) return;

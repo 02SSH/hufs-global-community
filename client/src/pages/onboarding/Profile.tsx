@@ -79,7 +79,7 @@ export default function OnboardingProfile() {
       await utils.auth.me.invalidate();
 
       toast.success("가입이 완료되었습니다. 환영합니다!");
-      setLocation("/");
+      setLocation("/profile?setup=true");
     },
     onError: (err) => {
       // 토큰 만료/재사용 등은 처음으로 되돌림
