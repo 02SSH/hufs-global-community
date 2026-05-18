@@ -6,6 +6,8 @@ import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { useAuth } from "./_core/hooks/useAuth";
+import { trpc } from "@/lib/trpc";
+import { Loader2 } from "lucide-react";
 import Home from "./pages/Home";
 import Board from "./pages/Board";
 import PostDetail from "./pages/PostDetail";
@@ -28,8 +30,16 @@ function OnboardingGuard({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const [location, setLocation] = useLocation();
 
+  const logoutMutation = trpc.auth.logout.useMutation({
+    onSuccess: () => {
+      window.location.href = "/";
+    },
+  });
+
   useEffect(() => {
     if (loading || !user) return;
+    if (user.status === "disabled") return; // 정지된 사용자는 라우팅에서 제외
+
     const onOnboarding = location.startsWith("/onboarding");
     if (user.status === "pending" && !onOnboarding) {
       setLocation("/onboarding/email");
@@ -37,6 +47,30 @@ function OnboardingGuard({ children }: { children: React.ReactNode }) {
       setLocation("/");
     }
   }, [user, loading, location, setLocation]);
+
+  if (user && user.status === "disabled") {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+        <div className="max-w-md w-full bg-card rounded-3xl border border-border p-8 text-center shadow-lg">
+          <div className="w-16 h-16 bg-destructive/10 text-destructive rounded-2xl flex items-center justify-center mx-auto mb-6">
+            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>
+          </div>
+          <h1 className="text-2xl font-black text-foreground mb-4">해당 계정은 정지되었습니다</h1>
+          <p className="text-muted-foreground font-medium mb-8">
+            커뮤니티 운영 원칙 위반 등의 사유로 계정 이용이 제한되었습니다. 자세한 사항은 관리자에게 문의해주세요.
+          </p>
+          <button 
+            className="w-full bg-primary text-primary-foreground font-bold py-3 px-4 rounded-xl shadow-md hover:bg-primary/90 transition-all flex items-center justify-center"
+            onClick={() => logoutMutation.mutate()}
+            disabled={logoutMutation.isPending}
+          >
+            {logoutMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+            로그아웃 후 돌아가기
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return <>{children}</>;
 }

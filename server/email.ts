@@ -22,7 +22,7 @@ import { ENV, isEmailConfigured, isSmtpConfigured } from "./_core/env";
 
 export const HUFS_DOMAIN = "@hufs.ac.kr";
 export const CODE_TTL_MS = 5 * 60_000; // 5분
-export const MAX_ATTEMPTS = 5;
+export const MAX_ATTEMPTS = 10;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 유틸리티

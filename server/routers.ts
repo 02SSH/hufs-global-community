@@ -177,10 +177,9 @@ export const appRouter = router({
           });
         }
 
-        // 3) Rate limit — 이메일별 다중 윈도우
+        // 3) Rate limit — 이메일별 다중 윈도우 (10회 실패/요청 시 1시간 대기)
         const emailRl = consumeMulti(`email-verify-send:${email}`, [
-          { max: 5, windowMs: 60 * 60_000, label: "hour" },
-          { max: 10, windowMs: 24 * 60 * 60_000, label: "day" },
+          { max: 10, windowMs: 60 * 60_000, label: "hour" },
         ]);
         if (!emailRl.ok) {
           throw new TRPCError({
