@@ -185,8 +185,8 @@ export default function Admin() {
                 </TableBody>
               </Table>
             </div>
-          )}
-
+          )
+        )}
           {activeTab === "reports" && (
             reportsLoading ? (
               <div className="flex justify-center py-12">
