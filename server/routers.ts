@@ -31,6 +31,13 @@ import {
   toggleLike,
   toggleBookmark,
   getBookmarkedPosts,
+  createReport,
+  listReports,
+  updateReportStatus,
+  createBlock,
+  deleteBlock,
+  getBlockedUserIds,
+  updateUserStatus,
 } from "./db";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -498,8 +505,8 @@ export const appRouter = router({
     // 특정 게시글의 댓글 목록 조회
     list: publicProcedure
       .input(z.object({ postId: z.number() }))
-      .query(async ({ input }) => {
-        return getCommentsByPost(input.postId);
+      .query(async ({ ctx, input }) => {
+        return getCommentsByPost(input.postId, ctx.user?.id);
       }),
 
     // 댓글 작성 — 정회원만
@@ -586,8 +593,8 @@ export const appRouter = router({
           sortBy: z.enum(["views", "recommended"]).optional(),
         })
       )
-      .query(async ({ input }) => {
-        return listPosts(input);
+      .query(async ({ ctx, input }) => {
+        return listPosts({ ...input, userId: ctx.user?.id });
       }),
 
     // 특정 게시글 상세 조회
@@ -808,8 +815,74 @@ export const appRouter = router({
         });
         return { success: true };
       }),
+
+    // 신고 내역 목록 조회
+    listReports: adminProcedure.query(async () => {
+      return listReports();
+    }),
+
+    // 신고 상태 업데이트
+    updateReportStatus: adminProcedure
+      .input(z.object({ id: z.number(), status: z.enum(["pending", "resolved", "dismissed"]) }))
+      .mutation(async ({ input }) => {
+        await updateReportStatus(input.id, input.status);
+        return { success: true };
+      }),
+
+    // 유저 상태(정지 등) 업데이트
+    updateUserStatus: adminProcedure
+      .input(z.object({ userId: z.number(), status: z.enum(["pending", "verified", "disabled"]) }))
+      .mutation(async ({ input }) => {
+        await updateUserStatus(input.userId, input.status);
+        return { success: true };
+      }),
   }),
   
+  // [신고 관련 API]
+  report: router({
+    create: protectedVerifiedProcedure
+      .input(z.object({
+        targetType: z.enum(["post", "user", "comment", "message"]),
+        targetId: z.number(),
+        reason: z.string().min(1).max(500),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 본인 신고 방지
+        if (input.targetType === "user" && input.targetId === ctx.user.id) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "본인을 신고할 수 없습니다." });
+        }
+        return createReport({
+          reporterId: ctx.user.id,
+          targetType: input.targetType,
+          targetId: input.targetId,
+          reason: input.reason,
+        });
+      }),
+  }),
+
+  // [차단 관련 API]
+  block: router({
+    create: protectedVerifiedProcedure
+      .input(z.object({ blockedId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        if (input.blockedId === ctx.user.id) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "본인을 차단할 수 없습니다." });
+        }
+        return createBlock(ctx.user.id, input.blockedId);
+      }),
+      
+    delete: protectedVerifiedProcedure
+      .input(z.object({ blockedId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        await deleteBlock(ctx.user.id, input.blockedId);
+        return { success: true };
+      }),
+      
+    list: protectedVerifiedProcedure.query(async ({ ctx }) => {
+      return getBlockedUserIds(ctx.user.id);
+    }),
+  }),
+
   // [메시지 관련 API] — 모두 정회원만
   message: router({
     send: protectedVerifiedProcedure

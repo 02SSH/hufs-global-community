@@ -311,3 +311,47 @@ export const messages = pgTable("messages", {
 
 export type Message = typeof messages.$inferSelect;
 export type InsertMessage = typeof messages.$inferInsert;
+// ============================================================================
+// 신고 (Reports)
+// ============================================================================
+export const reports = pgTable("reports", {
+  id: serial("id").primaryKey(),
+  reporterId: integer("reporterId").notNull(),
+  targetType: varchar("targetType", { length: 20 })
+    .$type<"post" | "user" | "comment" | "message">()
+    .notNull(),
+  targetId: integer("targetId").notNull(),
+  reason: text("reason").notNull(),
+  status: varchar("status", { length: 20 })
+    .$type<"pending" | "resolved" | "dismissed">()
+    .default("pending")
+    .notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt")
+    .defaultNow()
+    .$onUpdateFn(() => new Date())
+    .notNull(),
+});
+
+export type Report = typeof reports.$inferSelect;
+export type InsertReport = typeof reports.$inferInsert;
+
+// ============================================================================
+// 사용자 차단 (Blocks)
+// ============================================================================
+export const blocks = pgTable(
+  "blocks",
+  {
+    id: serial("id").primaryKey(),
+    blockerId: integer("blockerId").notNull(),
+    blockedId: integer("blockedId").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("unique_block").on(table.blockerId, table.blockedId),
+  ]
+);
+
+export type Block = typeof blocks.$inferSelect;
+export type InsertBlock = typeof blocks.$inferInsert;
+

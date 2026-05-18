@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import MessageModal from "@/components/MessageModal";
+import ReportDialog from "@/components/ReportDialog";
 import {
   Dialog,
   DialogContent,
@@ -59,6 +60,7 @@ export default function PostDetail() {
   const [selectedReceiver, setSelectedReceiver] = useState<{ id: number; name: string } | null>(null);
   const [commentContent, setCommentContent] = useState("");
   const [replyTo, setReplyTo] = useState<{ id: number; name: string } | null>(null);
+  const [reportTarget, setReportTarget] = useState<{ type: "post" | "user" | "comment" | "message", id: number } | null>(null);
 
   // Queries
   const { data, isLoading, error } = trpc.post.get.useQuery({ id: postId }, { enabled: !!postId });
@@ -147,6 +149,22 @@ export default function PostDetail() {
     onSuccess: () => utils.comment.list.invalidate({ postId }),
   });
 
+  const blockMutation = trpc.block.create.useMutation({
+    onSuccess: () => {
+      toast.success("사용자가 차단되었습니다.");
+      utils.post.list.invalidate();
+      utils.comment.list.invalidate({ postId });
+      navigate("/board");
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const handleBlockUser = (userId: number) => {
+    if (confirm("이 사용자를 차단하시겠습니까? 차단하면 이 사용자의 글과 댓글이 더 이상 보이지 않습니다.")) {
+      blockMutation.mutate({ blockedId: userId });
+    }
+  };
+
   if (isLoading) {
     return (
       <Layout>
@@ -220,10 +238,17 @@ export default function PostDetail() {
             <div className="lg:col-span-2 space-y-10">
               {/* 제목 및 헤더 */}
               <div>
-                <div className="flex items-center gap-2 mb-4">
-                  <span className={`text-xs font-black px-3 py-1 rounded-full border ${statusColors[displayStatus]}`}>
-                    {displayStatus}
-                  </span>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <span className={`text-xs font-black px-3 py-1 rounded-full border ${statusColors[displayStatus]}`}>
+                      {displayStatus}
+                    </span>
+                  </div>
+                  {isAuthenticated && !isAuthor && (
+                    <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" onClick={() => setReportTarget({ type: "post", id: post.id })}>
+                      게시글 신고
+                    </Button>
+                  )}
                 </div>
                 <h1 className="text-3xl md:text-4xl font-black text-foreground mb-6 leading-tight">
                   {post.title}
@@ -243,6 +268,11 @@ export default function PostDetail() {
                   </Link>
                   
                   <div className="flex items-center gap-4 text-muted-foreground">
+                    {isAuthenticated && !isAuthor && (
+                      <Button variant="ghost" size="sm" className="text-xs text-muted-foreground hover:text-destructive" onClick={() => handleBlockUser(post.authorId)}>
+                        차단하기
+                      </Button>
+                    )}
                     <button 
                       onClick={() => isAuthenticated ? toggleLikeMutation.mutate({ postId }) : (window.location.href = getLoginUrl())}
                       className={`flex items-center gap-1.5 text-sm transition-all hover:scale-110 active:scale-95 ${isLiked ? "text-pink-500" : "hover:text-pink-500"}`}
@@ -413,6 +443,11 @@ export default function PostDetail() {
                                 {(comment.authorId === user?.id || isAdmin) && (
                                   <Button variant="ghost" size="icon" className="w-8 h-8 rounded-lg hover:bg-destructive/5 text-muted-foreground hover:text-destructive" onClick={() => deleteCommentMutation.mutate({ id: comment.id })}><Trash2 className="w-4 h-4" /></Button>
                                 )}
+                                {isAuthenticated && comment.authorId !== user?.id && (
+                                  <Button variant="ghost" size="icon" className="w-8 h-8 rounded-lg hover:bg-destructive/5 text-muted-foreground hover:text-destructive" onClick={() => setReportTarget({ type: "comment", id: comment.id })} title="신고하기">
+                                    <MoreVertical className="w-4 h-4" />
+                                  </Button>
+                                )}
                               </div>
                             </div>
                             <p className="text-sm text-foreground/90 leading-relaxed font-medium">{comment.content}</p>
@@ -433,7 +468,7 @@ export default function PostDetail() {
                                         </div>
                                         {(reply.authorId === user?.id || isAdmin) && (
                                           <button 
-                                            className="text-destructive text-[10px] font-bold hover:underline opacity-0 group-hover:opacity-100 transition-opacity" 
+                                            className="text-destructive text-[10px] font-bold hover:underline opacity-0 group-hover:opacity-100 transition-opacity ml-2" 
                                             onClick={(e) => {
                                               e.preventDefault();
                                               e.stopPropagation();
@@ -441,6 +476,18 @@ export default function PostDetail() {
                                             }}
                                           >
                                             삭제
+                                          </button>
+                                        )}
+                                        {isAuthenticated && reply.authorId !== user?.id && (
+                                          <button 
+                                            className="text-destructive text-[10px] font-bold hover:underline opacity-0 group-hover:opacity-100 transition-opacity ml-2" 
+                                            onClick={(e) => {
+                                              e.preventDefault();
+                                              e.stopPropagation();
+                                              setReportTarget({ type: "comment", id: reply.id });
+                                            }}
+                                          >
+                                            신고
                                           </button>
                                         )}
                                       </div>
@@ -583,6 +630,15 @@ export default function PostDetail() {
           receiverId={selectedReceiver?.id ?? post.authorId}
           receiverName={selectedReceiver?.name ?? authorName ?? "익명"}
           postId={post.id}
+        />
+      )}
+
+      {reportTarget && (
+        <ReportDialog
+          isOpen={!!reportTarget}
+          onClose={() => setReportTarget(null)}
+          targetType={reportTarget.type}
+          targetId={reportTarget.id}
         />
       )}
     </Layout>

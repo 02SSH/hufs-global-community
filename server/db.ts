@@ -1,4 +1,4 @@
-import { and, desc, eq, like, or, sql, inArray, gte, lt, isNotNull } from "drizzle-orm";
+import { and, desc, eq, like, or, sql, inArray, gte, lt, isNotNull, notInArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import {
@@ -28,6 +28,12 @@ import {
   departments,
   Department,
   auditLog,
+  reports,
+  Report,
+  InsertReport,
+  blocks,
+  Block,
+  InsertBlock,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -219,12 +225,20 @@ export async function listPosts(opts: {
   endDate?: string;                     
   department?: string;                   
   sortBy?: "views" | "recommended"; 
+  userId?: number;
 }) {
   const db = await getDb();
   if (!db) return [];
 
   const conditions = [];
   try {
+    if (opts.userId) {
+      const blockedIds = await getBlockedUserIds(opts.userId);
+      if (blockedIds.length > 0) {
+        conditions.push(notInArray(posts.authorId, blockedIds));
+      }
+    }
+
     if (opts.category) conditions.push(eq(posts.category, opts.category));
     
     // 마감된 글 제외 필터 (일반 목록 조회 시 기본 적용)
@@ -464,9 +478,19 @@ export async function getPostsByAuthor(authorId: number) {
 // ─── 댓글(Comments) 관련 함수 ───────────────────────────────────────────────────
 
 // * 특정 게시글의 모든 댓글을 최신순으로 조회하는 함수
-export async function getCommentsByPost(postId: number) {
+export async function getCommentsByPost(postId: number, userId?: number) {
   const db = await getDb();
   if (!db) return [];
+
+  const conditions = [eq(comments.postId, postId)];
+  
+  if (userId) {
+    const blockedIds = await getBlockedUserIds(userId);
+    if (blockedIds.length > 0) {
+      conditions.push(notInArray(comments.authorId, blockedIds));
+    }
+  }
+
   return db
     .select({
       comment: comments,
@@ -475,7 +499,7 @@ export async function getCommentsByPost(postId: number) {
     })
     .from(comments)
     .leftJoin(users, eq(comments.authorId, users.id))
-    .where(eq(comments.postId, postId))
+    .where(and(...conditions))
     .orderBy(comments.createdAt);
 }
 
@@ -1182,5 +1206,65 @@ export async function completeRegistrationTx(input: {
 
     return { user: updated[0] };
   });
+}
+
+// ─── 사용자 제재(Admin) 관련 함수 ───────────────────────────────────────────────
+
+export async function updateUserStatus(userId: number, status: User["status"]) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  await db.update(users).set({ status }).where(eq(users.id, userId));
+}
+
+// ─── 차단(Blocks) 관련 함수 ───────────────────────────────────────────────────
+
+export async function createBlock(blockerId: number, blockedId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  const result = await db.insert(blocks).values({ blockerId, blockedId }).returning();
+  return result[0];
+}
+
+export async function deleteBlock(blockerId: number, blockedId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  await db.delete(blocks).where(and(eq(blocks.blockerId, blockerId), eq(blocks.blockedId, blockedId)));
+}
+
+export async function getBlockedUserIds(userId: number): Promise<number[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db.select({ blockedId: blocks.blockedId }).from(blocks).where(eq(blocks.blockerId, userId));
+  return rows.map((r) => r.blockedId);
+}
+
+// ─── 신고(Reports) 관련 함수 ───────────────────────────────────────────────────
+
+export async function createReport(data: InsertReport) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  const result = await db.insert(reports).values(data).returning();
+  return result[0];
+}
+
+export async function listReports() {
+  const db = await getDb();
+  if (!db) return [];
+  // 신고 내역과 신고자 정보를 함께 가져옵니다.
+  return db
+    .select({
+      report: reports,
+      reporterName: users.name,
+      reporterEmail: users.email,
+    })
+    .from(reports)
+    .leftJoin(users, eq(reports.reporterId, users.id))
+    .orderBy(desc(reports.createdAt));
+}
+
+export async function updateReportStatus(id: number, status: Report["status"]) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  await db.update(reports).set({ status }).where(eq(reports.id, id));
 }
 
