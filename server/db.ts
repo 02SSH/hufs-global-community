@@ -34,6 +34,9 @@ import {
   blocks,
   Block,
   InsertBlock,
+  calendarEvents,
+  CalendarEvent,
+  InsertCalendarEvent,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -808,6 +811,13 @@ export async function getAllKeywords(query?: string) {
 export async function sendMessage(data: InsertMessage) {
   const db = await getDb();
   if (!db) throw new Error("DB 사용 불가능");
+
+  // 차단 관계가 있는지 확인
+  const blockRelationIds = await getBlockRelationUserIds(data.senderId);
+  if (blockRelationIds.includes(data.receiverId)) {
+    throw new Error("차단 관계로 인해 메시지를 전송할 수 없습니다.");
+  }
+
   const result = await db.insert(messages).values(data).returning();
   return result[0];
 }
@@ -816,6 +826,13 @@ export async function sendMessage(data: InsertMessage) {
 export async function getMessages(userId: number, otherUserId: number) {
   const db = await getDb();
   if (!db) return [];
+
+  // 차단 관계 확인
+  const blockRelationIds = await getBlockRelationUserIds(userId);
+  if (blockRelationIds.includes(otherUserId)) {
+    return [];
+  }
+
   return db
     .select()
     .from(messages)
@@ -842,11 +859,14 @@ export async function getConversations(userId: number) {
     .from(messages)
     .where(or(eq(messages.senderId, userId), eq(messages.receiverId, userId)));
 
+  // 차단된 대상들과의 대화 목록 필터링
+  const blockRelationIds = await getBlockRelationUserIds(userId);
+
   const otherUserIds = Array.from(
     new Set(
       userMessages.map((m) => (m.senderId === userId ? m.receiverId : m.senderId))
     )
-  );
+  ).filter((otherId) => !blockRelationIds.includes(otherId));
 
   if (otherUserIds.length === 0) return [];
 
@@ -1275,6 +1295,24 @@ export async function listBlockedUsers(userId: number) {
     .orderBy(desc(blocks.createdAt));
 }
 
+export async function getBlockRelationUserIds(userId: number): Promise<number[]> {
+  const db = await getDb();
+  if (!db) return [];
+  
+  // 1. 내가 차단한 사용자 목록
+  const rows1 = await db.select({ blockedId: blocks.blockedId }).from(blocks).where(eq(blocks.blockerId, userId));
+  
+  // 2. 나를 차단한 사용자 목록
+  const rows2 = await db.select({ blockerId: blocks.blockerId }).from(blocks).where(eq(blocks.blockedId, userId));
+  
+  const ids = new Set<number>([
+    ...rows1.map((r) => r.blockedId),
+    ...rows2.map((r) => r.blockerId)
+  ]);
+  
+  return Array.from(ids);
+}
+
 // ─── 신고(Reports) 관련 함수 ───────────────────────────────────────────────────
 
 export async function createReport(data: InsertReport) {
@@ -1304,4 +1342,56 @@ export async function updateReportStatus(id: number, status: Report["status"]) {
   if (!db) throw new Error("DB 사용 불가능");
   await db.update(reports).set({ status }).where(eq(reports.id, id));
 }
+
+// ─── 캘린더(Calendar) 관련 함수 ───────────────────────────────────────────────────
+
+// * 특정 사용자의 개인 일정 및 전체 공개 학사일정/공휴일을 조회하는 함수
+export async function listCalendarEvents(userId: number | null) {
+  const db = await getDb();
+  if (!db) return [];
+
+  const conditions = [];
+  if (userId !== null) {
+    conditions.push(or(sql`"userId" IS NULL`, eq(calendarEvents.userId, userId)));
+  } else {
+    conditions.push(sql`"userId" IS NULL`);
+  }
+
+  return db
+    .select()
+    .from(calendarEvents)
+    .where(and(...conditions))
+    .orderBy(calendarEvents.startDate);
+}
+
+// * 개인 일정을 생성하는 함수
+export async function createCalendarEvent(data: InsertCalendarEvent) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  const result = await db.insert(calendarEvents).values(data).returning();
+  return result[0];
+}
+
+// * 개인 일정을 수정하는 함수
+export async function updateCalendarEvent(id: number, userId: number, data: Partial<InsertCalendarEvent>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  const result = await db
+    .update(calendarEvents)
+    .set({
+      ...data,
+    })
+    .where(and(eq(calendarEvents.id, id), eq(calendarEvents.userId, userId)))
+    .returning();
+  return result[0];
+}
+
+// * 개인 일정을 삭제하는 함수
+export async function deleteCalendarEvent(id: number, userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  await db.delete(calendarEvents).where(and(eq(calendarEvents.id, id), eq(calendarEvents.userId, userId)));
+  return { success: true };
+}
+
 

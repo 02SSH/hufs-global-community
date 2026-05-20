@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Link, useLocation } from "wouter";
-import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert, MessageSquare, Search, UserX, AlertTriangle, ShieldCheck } from "lucide-react";
+import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert, MessageSquare, Search, UserX, AlertTriangle, ShieldCheck, Calendar } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -129,6 +129,14 @@ export default function Navbar() {
                       <Link href="/mypage" className="flex items-center gap-2 cursor-pointer">
                         <LayoutDashboard className="w-4 h-4" />
                         마이페이지
+                      </Link>
+                    </DropdownMenuItem>
+
+                    {/* 마이캘린더 링크 */}
+                    <DropdownMenuItem asChild>
+                      <Link href="/calendar" className="flex items-center gap-2 cursor-pointer">
+                        <Calendar className="w-4 h-4" />
+                        마이캘린더
                       </Link>
                     </DropdownMenuItem>
 

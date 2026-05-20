@@ -38,6 +38,10 @@ import {
   deleteBlock,
   getBlockedUserIds,
   updateUserStatus,
+  listCalendarEvents,
+  createCalendarEvent,
+  updateCalendarEvent,
+  deleteCalendarEvent,
 } from "./db";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -808,6 +812,116 @@ export const appRouter = router({
       }),
   }),
 
+  // [캘린더 관련 API]
+  calendar: router({
+    // 일정 목록 조회 (학사일정 + 공휴일 + 내 개인일정 + 북마크/신청 글 마감일)
+    list: publicProcedure.query(async ({ ctx }) => {
+      const userId = ctx.user?.id ?? null;
+      
+      // 1. DB에서 학사일정 + 공휴일 + 개인 일정 조회
+      const events = await listCalendarEvents(userId);
+      
+      const unifiedEvents: any[] = events.map(e => ({
+        id: `db-${e.id}`,
+        dbId: e.id,
+        title: e.title,
+        description: e.description,
+        startDate: e.startDate,
+        endDate: e.endDate,
+        category: e.category,
+      }));
+
+      // 2. 로그인된 경우 북마크 및 신청한 모집글 마감일 자동 연동
+      if (userId !== null) {
+        // 북마크 모집글
+        const bookmarksList = await getBookmarkedPosts(userId);
+        bookmarksList.forEach(b => {
+          if (b.post.deadline) {
+            unifiedEvents.push({
+              id: `bookmark-${b.post.id}`,
+              title: `[마감] ${b.post.title}`,
+              description: `${b.post.category} 모집 마감일`,
+              startDate: new Date(b.post.deadline),
+              endDate: new Date(b.post.deadline),
+              category: "recruitment", // "recruitment" 카테고리를 활용하여 핑크색으로 매핑
+              postId: b.post.id,
+            });
+          }
+        });
+
+        // 신청한 모집글
+        const appsList = await getApplicationsByUser(userId);
+        appsList.forEach(a => {
+          if (a.post && a.post.deadline) {
+            // 중복 회피 (북마크도 하고 신청도 한 경우 하나만 노출)
+            const exists = unifiedEvents.some(e => e.id === `bookmark-${a.post!.id}` || e.id === `app-${a.post!.id}`);
+            if (!exists) {
+              unifiedEvents.push({
+                id: `app-${a.post.id}`,
+                title: `[신청 마감] ${a.post.title}`,
+                description: `${a.post.category} 지원 완료 글의 마감일`,
+                startDate: new Date(a.post.deadline),
+                endDate: new Date(a.post.deadline),
+                category: "recruitment", // 동일하게 핑크색으로 매핑
+                postId: a.post.id,
+              });
+            }
+          }
+        });
+      }
+
+      return unifiedEvents;
+    }),
+
+    // 개인 일정 생성
+    create: protectedVerifiedProcedure
+      .input(
+        z.object({
+          title: z.string().min(1, "제목을 입력해주세요.").max(200),
+          description: z.string().max(1000).optional(),
+          startDate: z.string(), // ISO date
+          endDate: z.string(), // ISO date
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        return createCalendarEvent({
+          userId: ctx.user.id,
+          title: input.title,
+          description: input.description ?? null,
+          startDate: new Date(input.startDate),
+          endDate: new Date(input.endDate),
+          category: "personal",
+        });
+      }),
+
+    // 개인 일정 수정
+    update: protectedVerifiedProcedure
+      .input(
+        z.object({
+          id: z.number(),
+          title: z.string().min(1, "제목을 입력해주세요.").max(200),
+          description: z.string().max(1000).optional(),
+          startDate: z.string(),
+          endDate: z.string(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        return updateCalendarEvent(input.id, ctx.user.id, {
+          title: input.title,
+          description: input.description ?? null,
+          startDate: new Date(input.startDate),
+          endDate: new Date(input.endDate),
+        });
+      }),
+
+    // 개인 일정 삭제
+    delete: protectedVerifiedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        return deleteCalendarEvent(input.id, ctx.user.id);
+      }),
+  }),
+
   // [차단 관련 API]
   block: router({
     list: protectedVerifiedProcedure.query(async ({ ctx }) => {
@@ -920,6 +1034,11 @@ export const appRouter = router({
         if (input.receiverId === ctx.user.id) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "본인에게는 메시지를 보낼 수 없습니다." });
         }
+        const { getBlockRelationUserIds } = await import("./db");
+        const blockRelationIds = await getBlockRelationUserIds(ctx.user.id);
+        if (blockRelationIds.includes(input.receiverId)) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "차단 관계로 인해 메시지를 보낼 수 없습니다." });
+        }
         return sendMessage({
           senderId: ctx.user.id,
           receiverId: input.receiverId,
@@ -931,6 +1050,11 @@ export const appRouter = router({
     list: protectedVerifiedProcedure
       .input(z.object({ otherUserId: z.number() }))
       .query(async ({ ctx, input }) => {
+        const { getBlockRelationUserIds } = await import("./db");
+        const blockRelationIds = await getBlockRelationUserIds(ctx.user.id);
+        if (blockRelationIds.includes(input.otherUserId)) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "차단된 상대방과는 메시지를 주고받을 수 없습니다." });
+        }
         await markMessagesAsRead(ctx.user.id, input.otherUserId);
         return getMessages(ctx.user.id, input.otherUserId);
       }),

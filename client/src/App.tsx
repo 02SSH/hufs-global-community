@@ -16,6 +16,7 @@ import PostManage from "./pages/PostManage";
 import Profile from "./pages/Profile";
 import UserProfile from "./pages/UserProfile";
 import MyPage from "./pages/MyPage";
+import CalendarPage from "./pages/CalendarPage";
 import Admin from "./pages/Admin";
 import Messages from "./pages/Messages";
 import BlockManage from "./pages/BlockManage";
@@ -95,6 +96,7 @@ function Router() {
       <Route path="/profile" component={Profile} />
       <Route path="/user/:id" component={UserProfile} />
       <Route path="/mypage" component={MyPage} />
+      <Route path="/calendar" component={CalendarPage} />
       <Route path="/admin" component={Admin} />
       <Route path="/messages" component={Messages} />
       <Route path="/blocks" component={BlockManage} />

@@ -359,3 +359,24 @@ export const blocks = pgTable(
 export type Block = typeof blocks.$inferSelect;
 export type InsertBlock = typeof blocks.$inferInsert;
 
+
+// ============================================================================
+// 캘린더 일정 (Calendar Events)
+// ============================================================================
+export const calendarEvents = pgTable("calendar_events", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId"), // null 이면 전체 공개 학사일정/공휴일, 값이 있으면 개인 일정
+  title: varchar("title", { length: 200 }).notNull(),
+  description: text("description"),
+  startDate: timestamp("startDate").notNull(),
+  endDate: timestamp("endDate").notNull(),
+  category: varchar("category", { length: 50 })
+    .$type<"academic" | "personal" | "holiday">()
+    .notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type CalendarEvent = typeof calendarEvents.$inferSelect;
+export type InsertCalendarEvent = typeof calendarEvents.$inferInsert;
+
+
