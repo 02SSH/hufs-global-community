@@ -3,31 +3,23 @@ import { ArrowLeft, UserCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { trpc } from "@/lib/trpc";
 import { DefaultLayout } from "@/components/layout/DefaultLayout";
 
 export default function BlockManage() {
-  const { toast } = useToast();
   const utils = trpc.useUtils();
 
   const { data: blockedUsers, isLoading } = trpc.block.list.useQuery();
 
   const unblockMutation = trpc.block.unblock.useMutation({
     onSuccess: () => {
-      toast({
-        title: "차단 해제 완료",
-        description: "해당 사용자의 차단이 해제되었습니다.",
-      });
+      toast.success("해당 사용자의 차단이 해제되었습니다.");
       utils.block.list.invalidate();
     },
     onError: (error) => {
-      toast({
-        variant: "destructive",
-        title: "차단 해제 실패",
-        description: error.message,
-      });
+      toast.error(error.message);
     },
   });
 
