@@ -1,0 +1,330 @@
+import { useState, useMemo } from "react";
+import { useParams, useLocation } from "wouter";
+import { trpc } from "@/lib/trpc";
+import Layout from "@/components/Layout";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { ArrowLeft, Users, CheckCircle, XCircle, Clock, BarChart3, List } from "lucide-react";
+import { Link } from "wouter";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Legend
+} from "recharts";
+import { FormQuestion } from "./PostForm";
+
+const COLORS = ['#0ea5e9', '#3b82f6', '#8b5cf6', '#d946ef', '#f43f5e', '#f97316', '#eab308', '#22c55e'];
+
+export default function PostManage() {
+  const { id } = useParams<{ id: string }>();
+  const postId = parseInt(id ?? "0");
+  const [, navigate] = useLocation();
+  const { user } = useAuth();
+  
+  const [activeTab, setActiveTab] = useState<"list" | "stats">("list");
+
+  const { data: postData, isLoading: postLoading } = trpc.post.get.useQuery({ id: postId }, { enabled: !!postId });
+  const { data: appData, isLoading: appLoading } = trpc.application.listByPost.useQuery({ postId }, { enabled: !!postId });
+
+  const utils = trpc.useUtils();
+  const updateStatusMutation = trpc.application.updateStatus.useMutation({
+    onSuccess: () => {
+      utils.application.listByPost.invalidate({ postId });
+    }
+  });
+
+  const isAuthor = user?.id === postData?.post.authorId;
+  const isAdmin = user?.role === "admin";
+  const canManage = isAuthor || isAdmin;
+
+  // 통계 데이터 계산
+  const stats = useMemo(() => {
+    if (!appData || !postData?.post.formSchema) return null;
+    
+    const schema = postData.post.formSchema as FormQuestion[];
+    const selectQuestions = schema.filter(q => q.type === "select");
+    
+    // 지원 상태 통계
+    const statusCount = {
+      대기중: appData.filter(a => a.application.status === "대기중").length,
+      수락: appData.filter(a => a.application.status === "수락").length,
+      거절: appData.filter(a => a.application.status === "거절").length,
+    };
+    
+    const statusData = [
+      { name: "대기중", value: statusCount.대기중, color: "#eab308" },
+      { name: "수락", value: statusCount.수락, color: "#22c55e" },
+      { name: "거절", value: statusCount.거절, color: "#ef4444" },
+    ].filter(d => d.value > 0);
+
+    // 객관식 질문 답변 통계
+    const answersStats: Record<string, { name: string, data: { name: string, count: number }[] }> = {};
+    
+    selectQuestions.forEach(q => {
+      const counts: Record<string, number> = {};
+      q.options?.forEach(opt => counts[opt] = 0);
+      
+      appData.forEach(({ application }) => {
+        const ans = (application.answers as Record<string, string>)?.[q.id];
+        if (ans && counts[ans] !== undefined) {
+          counts[ans]++;
+        } else if (ans) {
+          counts[ans] = 1;
+        }
+      });
+      
+      answersStats[q.id] = {
+        name: q.question,
+        data: Object.entries(counts).map(([name, count]) => ({ name, count }))
+      };
+    });
+
+    return { statusData, statusCount, answersStats };
+  }, [appData, postData]);
+
+  if (postLoading || appLoading) {
+    return (
+      <Layout>
+        <div className="container py-12 flex justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" /></div>
+      </Layout>
+    );
+  }
+
+  if (!canManage || !postData) {
+    return (
+      <Layout>
+        <div className="container py-12 text-center text-muted-foreground">접근 권한이 없습니다.</div>
+      </Layout>
+    );
+  }
+
+  return (
+    <Layout>
+      <div className="container py-12">
+        <div className="max-w-6xl mx-auto">
+          <div className="flex items-center justify-between mb-8">
+            <div>
+              <Link href={`/post/${postId}`}>
+                <Button variant="ghost" size="sm" className="gap-2 mb-4 text-muted-foreground hover:text-foreground p-0">
+                  <ArrowLeft className="w-4 h-4" /> 모집 글 돌아가기
+                </Button>
+              </Link>
+              <h1 className="text-3xl font-black text-foreground mb-2">지원자 관리 대시보드</h1>
+              <p className="text-muted-foreground font-medium">"{postData.post.title}" 모집 현황</p>
+            </div>
+            
+            <div className="flex bg-muted/50 p-1 rounded-xl">
+              <button 
+                onClick={() => setActiveTab("list")}
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === "list" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                <List className="w-4 h-4" /> 지원자 목록
+              </button>
+              <button 
+                onClick={() => setActiveTab("stats")}
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === "stats" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                <BarChart3 className="w-4 h-4" /> 지원 통계
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+            <div className="bg-card rounded-2xl p-6 border border-border shadow-sm">
+              <div className="flex items-center gap-3 mb-2 text-muted-foreground"><Users className="w-5 h-5 text-blue-500" /> <span className="font-bold text-sm">총 지원자</span></div>
+              <p className="text-3xl font-black">{appData?.length || 0}<span className="text-sm font-medium text-muted-foreground ml-1">명</span></p>
+            </div>
+            <div className="bg-card rounded-2xl p-6 border border-border shadow-sm">
+              <div className="flex items-center gap-3 mb-2 text-muted-foreground"><Clock className="w-5 h-5 text-amber-500" /> <span className="font-bold text-sm">대기중</span></div>
+              <p className="text-3xl font-black">{stats?.statusCount.대기중 || 0}<span className="text-sm font-medium text-muted-foreground ml-1">명</span></p>
+            </div>
+            <div className="bg-card rounded-2xl p-6 border border-border shadow-sm">
+              <div className="flex items-center gap-3 mb-2 text-muted-foreground"><CheckCircle className="w-5 h-5 text-green-500" /> <span className="font-bold text-sm">수락</span></div>
+              <p className="text-3xl font-black">{stats?.statusCount.수락 || 0}<span className="text-sm font-medium text-muted-foreground ml-1">명</span></p>
+            </div>
+            <div className="bg-card rounded-2xl p-6 border border-border shadow-sm">
+              <div className="flex items-center gap-3 mb-2 text-muted-foreground"><XCircle className="w-5 h-5 text-red-500" /> <span className="font-bold text-sm">거절</span></div>
+              <p className="text-3xl font-black">{stats?.statusCount.거절 || 0}<span className="text-sm font-medium text-muted-foreground ml-1">명</span></p>
+            </div>
+          </div>
+
+          {activeTab === "list" && (
+            <div className="bg-card rounded-3xl border border-border shadow-sm overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-muted/30 border-b border-border">
+                      <th className="px-6 py-4 font-bold text-sm text-muted-foreground w-32">이름</th>
+                      <th className="px-6 py-4 font-bold text-sm text-muted-foreground w-32">상태</th>
+                      <th className="px-6 py-4 font-bold text-sm text-muted-foreground">지원 내용</th>
+                      <th className="px-6 py-4 font-bold text-sm text-muted-foreground w-40">지원일</th>
+                      <th className="px-6 py-4 font-bold text-sm text-muted-foreground w-48 text-center">관리</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {appData?.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-6 py-12 text-center text-muted-foreground">지원자가 없습니다.</td>
+                      </tr>
+                    ) : appData?.map(({ application, applicantName }) => (
+                      <tr key={application.id} className="hover:bg-muted/10 transition-colors">
+                        <td className="px-6 py-5 font-bold">{applicantName || "익명"}</td>
+                        <td className="px-6 py-5">
+                          <Badge variant={application.status === "수락" ? "default" : application.status === "거절" ? "destructive" : "outline"} className="font-bold">
+                            {application.status}
+                          </Badge>
+                        </td>
+                        <td className="px-6 py-5">
+                          {application.answers ? (
+                            <div className="space-y-3">
+                              {Object.entries(application.answers as Record<string, string>).map(([qId, ans]) => {
+                                const q = (postData.post.formSchema as FormQuestion[])?.find(x => x.id === qId);
+                                return (
+                                  <div key={qId} className="bg-muted/30 p-3 rounded-xl">
+                                    <p className="text-[11px] text-muted-foreground font-bold mb-1">Q. {q?.question || "질문"}</p>
+                                    <p className="text-sm font-medium">{ans}</p>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p className="text-sm font-medium">{application.introduction}</p>
+                          )}
+                        </td>
+                        <td className="px-6 py-5 text-sm text-muted-foreground font-medium">
+                          {new Date(application.createdAt).toLocaleDateString("ko-KR")}
+                        </td>
+                        <td className="px-6 py-5">
+                          <div className="flex gap-2 justify-center">
+                            <Button 
+                              size="sm" 
+                              variant={application.status === "수락" ? "default" : "outline"}
+                              className={application.status === "수락" ? "bg-green-500 hover:bg-green-600 font-bold" : "font-bold hover:bg-green-50 hover:text-green-600 hover:border-green-200"}
+                              onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "수락" })}
+                            >
+                              수락
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              variant={application.status === "거절" ? "destructive" : "outline"}
+                              className={application.status === "거절" ? "bg-red-500 font-bold" : "font-bold hover:bg-red-50 hover:text-red-600 hover:border-red-200"}
+                              onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "거절" })}
+                            >
+                              거절
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "stats" && stats && (
+            <div className="space-y-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                {/* 진행 상태 차트 */}
+                <div className="bg-card rounded-3xl p-8 border border-border shadow-sm flex flex-col h-[400px]">
+                  <h3 className="font-bold text-lg mb-6 flex items-center gap-2"><BarChart3 className="w-5 h-5 text-primary" /> 지원 진행 상태</h3>
+                  <div className="flex-1 min-h-0">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={stats.statusData}
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={80}
+                          outerRadius={120}
+                          paddingAngle={5}
+                          dataKey="value"
+                        >
+                          {stats.statusData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip contentStyle={{ borderRadius: '12px', fontWeight: 'bold', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                        <Legend wrapperStyle={{ fontWeight: 'bold', fontSize: '14px' }} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                {/* 첫 번째 객관식 질문 (있다면) 차트 */}
+                {Object.values(stats.answersStats).slice(0, 1).map((stat, i) => (
+                  <div key={i} className="bg-card rounded-3xl p-8 border border-border shadow-sm flex flex-col h-[400px]">
+                    <h3 className="font-bold text-lg mb-6 line-clamp-1" title={stat.name}>Q. {stat.name}</h3>
+                    <div className="flex-1 min-h-0">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={stat.data} layout="vertical" margin={{ top: 0, right: 30, left: 0, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e5e7eb" />
+                          <XAxis type="number" allowDecimals={false} stroke="#9ca3af" fontSize={12} fontWeight="bold" />
+                          <YAxis dataKey="name" type="category" width={100} stroke="#9ca3af" fontSize={12} fontWeight="bold" />
+                          <Tooltip cursor={{ fill: 'rgba(0,0,0,0.05)' }} contentStyle={{ borderRadius: '12px', fontWeight: 'bold', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                          <Bar dataKey="count" name="인원수" fill="#3b82f6" radius={[0, 4, 4, 0]} barSize={32}>
+                            {stat.data.map((entry, index) => (
+                              <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* 나머지 객관식 질문들 차트 */}
+              {Object.values(stats.answersStats).slice(1).length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                  {Object.values(stats.answersStats).slice(1).map((stat, i) => (
+                    <div key={i} className="bg-card rounded-3xl p-6 border border-border shadow-sm h-[350px] flex flex-col">
+                      <h3 className="font-bold text-base mb-4 line-clamp-2 leading-snug" title={stat.name}>Q. {stat.name}</h3>
+                      <div className="flex-1 min-h-0">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Pie
+                              data={stat.data.filter(d => d.count > 0)}
+                              cx="50%"
+                              cy="50%"
+                              outerRadius={80}
+                              dataKey="count"
+                              nameKey="name"
+                              labelLine={false}
+                            >
+                              {stat.data.filter(d => d.count > 0).map((entry, index) => (
+                                <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                              ))}
+                            </Pie>
+                            <Tooltip contentStyle={{ borderRadius: '12px', fontWeight: 'bold', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                            <Legend wrapperStyle={{ fontSize: '12px', fontWeight: 'bold' }} />
+                          </PieChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              
+              {Object.keys(stats.answersStats).length === 0 && (
+                <div className="bg-muted/30 border border-dashed rounded-3xl p-12 text-center text-muted-foreground">
+                  객관식 형태의 질문이 없어 답변 통계 그래프를 표시할 수 없습니다.
+                </div>
+              )}
+            </div>
+          )}
+
+        </div>
+      </div>
+    </Layout>
+  );
+}

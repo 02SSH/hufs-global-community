@@ -12,6 +12,7 @@ import Home from "./pages/Home";
 import Board from "./pages/Board";
 import PostDetail from "./pages/PostDetail";
 import PostForm from "./pages/PostForm";
+import PostManage from "./pages/PostManage";
 import Profile from "./pages/Profile";
 import UserProfile from "./pages/UserProfile";
 import MyPage from "./pages/MyPage";
@@ -88,6 +89,7 @@ function Router() {
       <Route path="/board" component={Board} />
       <Route path="/post/new" component={PostForm} />
       <Route path="/post/:id/edit" component={PostForm} />
+      <Route path="/post/:id/manage" component={PostManage} />
       <Route path="/post/:id" component={PostDetail} />
       <Route path="/profile" component={Profile} />
       <Route path="/user/:id" component={UserProfile} />

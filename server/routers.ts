@@ -98,6 +98,14 @@ const profileInput = z.object({
 });
 
 // 게시글 생성 시 입력 데이터 검증
+const formSchemaInput = z.array(z.object({
+  id: z.string(),
+  type: z.enum(["text", "select"]),
+  question: z.string(),
+  required: z.boolean().optional(),
+  options: z.array(z.string()).optional()
+})).optional();
+
 const postCreateInput = z.object({
   category: categoryEnum,
   title: z.string().min(2).max(200),
@@ -107,6 +115,7 @@ const postCreateInput = z.object({
   keywords: z.array(z.string().max(30)).max(10).optional(),
   meetingType: z.enum(["온라인", "오프라인", "온오프라인", "미정"]).optional(),
   imageUrl: z.string().optional(),
+  formSchema: formSchemaInput,
 });
 
 // 게시글 수정 시 입력 데이터 검증 (생성 스키마 재활용)
@@ -627,6 +636,7 @@ export const appRouter = router({
           keywords: input.keywords ? JSON.stringify(input.keywords) : null,
           meetingType: input.meetingType,
           imageUrl: input.imageUrl,
+          formSchema: input.formSchema,
         });
       }),
 
@@ -644,6 +654,7 @@ export const appRouter = router({
           deadline: input.data.deadline ? new Date(input.data.deadline) : undefined,
           keywords: input.data.keywords ? JSON.stringify(input.data.keywords) : undefined,
           imageUrl: input.data.imageUrl,
+          formSchema: input.data.formSchema,
         });
       }),
 
@@ -715,6 +726,7 @@ export const appRouter = router({
         z.object({
           postId: z.number(),
           introduction: z.string().max(300).optional(),
+          answers: z.any().optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -736,6 +748,7 @@ export const appRouter = router({
           postId: input.postId,
           applicantId: ctx.user.id,
           introduction: input.introduction ?? null,
+          answers: input.answers,
         });
       }),
 

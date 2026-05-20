@@ -9,8 +9,19 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { toast } from "sonner";
-import { ArrowLeft, Plus, X, Image as ImageIcon, Loader2 } from "lucide-react";
+import { ArrowLeft, Plus, X, Image as ImageIcon, Loader2, Trash2, GripVertical, Settings2 } from "lucide-react";
 import { Link } from "wouter";
+import { nanoid } from "nanoid";
+
+// 폼 빌더 타입 정의
+export type FormQuestionType = "text" | "select";
+export interface FormQuestion {
+  id: string;
+  type: FormQuestionType;
+  question: string;
+  required: boolean;
+  options?: string[]; // select 타입일 때 사용
+}
 
 // 타입 정의
 type Category = "동아리" | "학회" | "스터디";
@@ -45,6 +56,8 @@ export default function PostForm() {
   const [keywordInput, setKeywordInput] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [formSchema, setFormSchema] = useState<FormQuestion[]>([]);
+  const [isTemplateApplied, setIsTemplateApplied] = useState(false);
 
   // [수정 모드] 데이터 조회
   const { data: existingPost } = trpc.post.get.useQuery(
@@ -74,9 +87,64 @@ export default function PostForm() {
         setDeadline(`${year}-${month}-${day}T${hours}:${minutes}`);
       }
       try { setKeywords(JSON.parse(post.keywords ?? "[]")); } catch { /* ignore */ }
+      if (post.formSchema) {
+        setFormSchema(post.formSchema as FormQuestion[]);
+        setIsTemplateApplied(true);
+      }
       isInitialized.current = true;
     }
   }, [existingPost]);
+
+  // --- 카테고리별 기본 템플릿 적용 ---
+  useEffect(() => {
+    if (!isEdit && !isTemplateApplied) {
+      const defaultTemplates: Record<Category, FormQuestion[]> = {
+        "동아리": [
+          { id: nanoid(), type: "text", question: "동아리 지원 동기를 작성해주세요.", required: true },
+          { id: nanoid(), type: "select", question: "희망하는 부서를 선택해주세요.", required: true, options: ["기획부", "홍보부", "인사부", "운영부", "기타"] },
+          { id: nanoid(), type: "text", question: "동아리 활동을 통해 기대하는 점은 무엇인가요?", required: false },
+        ],
+        "학회": [
+          { id: nanoid(), type: "text", question: "관심 있는 연구/학술 분야를 작성해주세요.", required: true },
+          { id: nanoid(), type: "select", question: "관련 전공 과목 수강 여부", required: true, options: ["수강함", "수강하지 않음"] },
+          { id: nanoid(), type: "text", question: "학회에서 어떤 역할을 맡고 싶으신가요?", required: false },
+        ],
+        "스터디": [
+          { id: nanoid(), type: "select", question: "희망하는 역할을 선택해주세요.", required: true, options: ["프론트엔드", "백엔드", "디자이너", "기획자", "기타"] },
+          { id: nanoid(), type: "text", question: "사용 가능한 기술 스택이나 경험을 적어주세요.", required: true },
+          { id: nanoid(), type: "select", question: "일주일에 스터디/프로젝트에 할애할 수 있는 시간은 어느 정도인가요?", required: true, options: ["10시간 미만", "10-20시간", "20시간 이상"] },
+        ]
+      };
+      setFormSchema(defaultTemplates[category]);
+    }
+  }, [category, isEdit, isTemplateApplied]);
+
+  // 템플릿 변경 버튼을 눌렀을 때 수동 덮어쓰기
+  const applyTemplate = (cat: Category) => {
+    if (confirm("기존에 작성된 폼 내용이 초기화되고 해당 카테고리 템플릿으로 덮어씌워집니다. 진행하시겠습니까?")) {
+      setIsTemplateApplied(false);
+      setCategory(cat);
+    }
+  };
+
+  // 폼 문항 추가
+  const addQuestion = (type: FormQuestionType) => {
+    setFormSchema([...formSchema, { 
+      id: nanoid(), 
+      type, 
+      question: "", 
+      required: true, 
+      options: type === "select" ? ["옵션 1", "옵션 2"] : undefined 
+    }]);
+  };
+
+  const updateQuestion = (id: string, updates: Partial<FormQuestion>) => {
+    setFormSchema(formSchema.map(q => q.id === id ? { ...q, ...updates } : q));
+  };
+
+  const deleteQuestion = (id: string) => {
+    setFormSchema(formSchema.filter(q => q.id !== id));
+  };
 
   // --- 이미지 업로드 ---
   const uploadMutation = trpc.upload.image.useMutation();
@@ -150,6 +218,7 @@ export default function PostForm() {
       meetingType,
       keywords,
       imageUrl: imageUrl || undefined,
+      formSchema,
     };
 
     if (isEdit && postId) {
@@ -307,6 +376,102 @@ export default function PostForm() {
                   <button key={kw} type="button" onClick={() => addKeyword(kw)} className="text-[11px] font-bold bg-muted text-muted-foreground px-3 py-1.5 rounded-lg hover:bg-primary/5 hover:text-primary transition-colors">+{kw}</button>
                 ))}
               </div>
+            </div>
+
+            {/* 자체 폼 빌더 섹션 */}
+            <div className="space-y-4 pt-6 border-t border-border/50">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="font-bold text-lg flex items-center gap-2">
+                    <Settings2 className="w-5 h-5 text-primary" />
+                    지원서 폼 설정
+                  </Label>
+                  <p className="text-sm text-muted-foreground mt-1">지원자들이 작성할 자체 지원서 폼을 구성하세요.</p>
+                </div>
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => addQuestion("text")} className="gap-1.5 h-9 rounded-xl">
+                    <Plus className="w-3.5 h-3.5" /> 주관식 추가
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => addQuestion("select")} className="gap-1.5 h-9 rounded-xl">
+                    <Plus className="w-3.5 h-3.5" /> 객관식 추가
+                  </Button>
+                </div>
+              </div>
+
+              {formSchema.length === 0 ? (
+                <div className="bg-muted/30 border border-dashed rounded-2xl p-8 text-center text-muted-foreground">
+                  <p>등록된 질문이 없습니다.</p>
+                  <p className="text-sm mt-1">버튼을 눌러 질문을 추가하거나 카테고리 템플릿을 불러오세요.</p>
+                  <Button type="button" variant="link" size="sm" onClick={() => applyTemplate(category)} className="mt-2 h-auto p-0">
+                    {category} 기본 템플릿 불러오기
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {formSchema.map((q, index) => (
+                    <div key={q.id} className="relative bg-card border border-border p-5 rounded-2xl shadow-sm group">
+                      <button type="button" onClick={() => deleteQuestion(q.id)} className="absolute top-4 right-4 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                      <div className="flex items-start gap-3">
+                        <div className="mt-2.5 cursor-move text-muted-foreground opacity-50"><GripVertical className="w-4 h-4" /></div>
+                        <div className="flex-1 space-y-4">
+                          <div className="flex items-center gap-3">
+                            <span className="bg-primary/10 text-primary text-[11px] px-2 py-1 rounded-md font-bold shrink-0">
+                              {q.type === "text" ? "주관식" : "객관식"}
+                            </span>
+                            <Input 
+                              value={q.question} 
+                              onChange={(e) => updateQuestion(q.id, { question: e.target.value })} 
+                              placeholder="질문을 입력하세요" 
+                              className="font-semibold border-none bg-transparent hover:bg-muted focus-visible:bg-background focus-visible:ring-1 text-base px-2 -ml-2" 
+                            />
+                          </div>
+
+                          {q.type === "select" && (
+                            <div className="pl-2 space-y-2">
+                              {q.options?.map((opt, optIndex) => (
+                                <div key={optIndex} className="flex items-center gap-2">
+                                  <div className="w-4 h-4 rounded-full border border-primary/50 shrink-0" />
+                                  <Input 
+                                    value={opt} 
+                                    onChange={(e) => {
+                                      const newOptions = [...(q.options || [])];
+                                      newOptions[optIndex] = e.target.value;
+                                      updateQuestion(q.id, { options: newOptions });
+                                    }}
+                                    className="h-8 w-48 text-sm"
+                                  />
+                                  <button type="button" onClick={() => {
+                                      const newOptions = q.options?.filter((_, idx) => idx !== optIndex);
+                                      updateQuestion(q.id, { options: newOptions });
+                                    }} className="text-muted-foreground hover:text-destructive p-1"
+                                  ><X className="w-3.5 h-3.5" /></button>
+                                </div>
+                              ))}
+                              <Button type="button" variant="ghost" size="sm" className="h-8 text-xs gap-1 ml-6 text-primary" onClick={() => updateQuestion(q.id, { options: [...(q.options || []), `옵션 ${(q.options?.length || 0) + 1}`] })}>
+                                <Plus className="w-3 h-3" /> 옵션 추가
+                              </Button>
+                            </div>
+                          )}
+
+                          <div className="flex items-center gap-2 pt-2">
+                            <label className="flex items-center gap-2 text-sm cursor-pointer text-muted-foreground">
+                              <input 
+                                type="checkbox" 
+                                checked={q.required} 
+                                onChange={(e) => updateQuestion(q.id, { required: e.target.checked })} 
+                                className="rounded border-muted-foreground/30 text-primary focus:ring-primary"
+                              />
+                              필수 응답
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="flex gap-4 pt-6 border-t border-border/50">

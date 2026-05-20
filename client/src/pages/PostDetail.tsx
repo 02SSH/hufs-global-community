@@ -56,6 +56,7 @@ export default function PostDetail() {
   const [applyDialogOpen, setApplyDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [introduction, setIntroduction] = useState("");
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [messageModalOpen, setMessageModalOpen] = useState(false);
   const [selectedReceiver, setSelectedReceiver] = useState<{ id: number; name: string } | null>(null);
   const [commentContent, setCommentContent] = useState("");
@@ -102,6 +103,7 @@ export default function PostDetail() {
       toast.success("신청이 완료되었습니다!");
       setApplyDialogOpen(false);
       setIntroduction("");
+      setAnswers({});
       utils.application.checkMyApplication.invalidate({ postId });
     },
     onError: (err) => {
@@ -109,6 +111,20 @@ export default function PostDetail() {
       setApplyDialogOpen(false);
     },
   });
+
+  const handleApply = () => {
+    if (data?.post.formSchema) {
+      const schema = data.post.formSchema as any[];
+      const missing = schema.find(q => q.required && !answers[q.id]?.trim());
+      if (missing) {
+        toast.error(`"${missing.question}" 항목은 필수입니다.`);
+        return;
+      }
+      applyMutation.mutate({ postId, introduction: "자체 폼 지원서 제출", answers });
+    } else {
+      applyMutation.mutate({ postId, introduction: introduction || undefined });
+    }
+  };
 
   const deleteMutation = trpc.post.delete.useMutation({
     onSuccess: () => {
@@ -328,44 +344,20 @@ export default function PostDetail() {
                 </div>
               )}
 
-              {/* 신청자 목록 (작성자 전용) */}
-              {canManage && applicationList && applicationList.length > 0 && (
+              {/* 지원자 관리 대시보드 링크 (작성자 전용) */}
+              {canManage && (
                 <div className="mt-12 pt-12 border-t border-border">
-                  <h2 className="font-black text-xl mb-6 flex items-center gap-2 text-primary">
-                    <ClipboardList className="w-6 h-6" />
-                    신청자 목록
-                    <span className="text-sm bg-primary/10 text-primary px-3 py-0.5 rounded-full font-bold">
-                      {applicationList.length}
-                    </span>
-                  </h2>
-                  <div className="grid gap-4">
-                    {applicationList.map(({ application, applicantName, applicantId }) => (
-                      <div key={application.id} className="p-5 bg-card rounded-2xl border border-border flex items-start justify-between gap-4 hover:border-primary/30 transition-colors">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-3 mb-2">
-                            <span className="font-bold text-foreground">{applicantName ?? "익명"}</span>
-                            <Badge variant={application.status === "수락" ? "default" : application.status === "거절" ? "destructive" : "outline"} className="text-[10px] font-bold">
-                              {application.status}
-                            </Badge>
-                            <Button variant="ghost" size="icon" className="w-8 h-8 text-muted-foreground hover:text-primary transition-colors" onClick={() => {
-                              if (applicantId) {
-                                setSelectedReceiver({ id: applicantId, name: applicantName ?? "익명" });
-                                setMessageModalOpen(true);
-                              }
-                            }}>
-                              <MessageSquare className="w-4 h-4" />
-                            </Button>
-                          </div>
-                          <p className="text-sm text-muted-foreground leading-relaxed">{application.introduction}</p>
-                        </div>
-                        {application.status === "대기중" && (
-                          <div className="flex gap-2">
-                            <Button size="sm" className="bg-green-600 hover:bg-green-700 text-xs h-8 font-bold px-4 rounded-lg" onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "수락" })}>수락</Button>
-                            <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-600 hover:bg-red-50 text-xs h-8 font-bold px-4 rounded-lg" onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "거절" })}>거절</Button>
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                  <div className="bg-primary/5 rounded-3xl p-8 border border-primary/20 text-center flex flex-col items-center">
+                    <ClipboardList className="w-12 h-12 text-primary mb-4" />
+                    <h2 className="font-black text-2xl mb-2 text-foreground">지원자 관리 대시보드</h2>
+                    <p className="text-muted-foreground font-medium mb-6">
+                      지원자 통계를 확인하고 신청 내역을 관리할 수 있습니다. (현재 지원자: {applicationList?.length || 0}명)
+                    </p>
+                    <Link href={`/post/${post.id}/manage`}>
+                      <Button className="font-black text-base h-12 px-8 rounded-xl shadow-lg shadow-primary/20">
+                        지원자 관리 및 통계 보기
+                      </Button>
+                    </Link>
                   </div>
                 </div>
               )}
@@ -599,16 +591,54 @@ export default function PostDetail() {
 
       {/* 모달 섹션 */}
       <Dialog open={applyDialogOpen} onOpenChange={setApplyDialogOpen}>
-        <DialogContent className="rounded-3xl max-w-md">
+        <DialogContent className="rounded-3xl max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle className="text-2xl font-black">지원서 작성</DialogTitle><DialogDescription className="font-medium">준비되셨나요? <span className="font-black text-primary">"{post.title}"</span>팀이 당신을 기다립니다!</DialogDescription></DialogHeader>
-          <div className="py-4">
-            <label className="text-sm font-black mb-3 block text-foreground/70 px-1">자기소개 및 지원 동기</label>
-            <Textarea value={introduction} onChange={(e) => setIntroduction(e.target.value)} placeholder="간단한 인사와 함께 본인의 강점을 어필해보세요! (최대 300자)" maxLength={300} rows={5} className="resize-none rounded-2xl border-border focus-visible:ring-primary/20 p-4 font-medium" />
-            <p className="text-[11px] text-muted-foreground mt-2 text-right font-bold px-1">{introduction.length}/300자</p>
+          <div className="py-4 space-y-6">
+            {post.formSchema ? (
+              (post.formSchema as any[]).map((q, idx) => (
+                <div key={q.id}>
+                  <label className="text-sm font-black mb-3 block text-foreground/90 px-1">
+                    <span className="text-primary mr-1">Q{idx + 1}.</span> {q.question} {q.required && <span className="text-destructive ml-1">*</span>}
+                  </label>
+                  {q.type === "text" ? (
+                    <Textarea 
+                      value={answers[q.id] || ""} 
+                      onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })} 
+                      placeholder="답변을 입력해주세요" 
+                      className="resize-none rounded-2xl border-border focus-visible:ring-primary/20 p-4 font-medium min-h-[100px]" 
+                      required={q.required}
+                    />
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      {q.options?.map((opt: string) => (
+                        <label key={opt} className={`flex items-center gap-3 text-sm font-medium cursor-pointer p-3 rounded-2xl border transition-colors ${answers[q.id] === opt ? "border-primary bg-primary/5 text-primary" : "border-border hover:bg-muted"}`}>
+                          <input 
+                            type="radio" 
+                            name={`q_${q.id}`} 
+                            value={opt}
+                            checked={answers[q.id] === opt}
+                            onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })}
+                            className="w-4 h-4 text-primary focus:ring-primary accent-primary"
+                            required={q.required}
+                          />
+                          {opt}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))
+            ) : (
+              <div>
+                <label className="text-sm font-black mb-3 block text-foreground/70 px-1">자기소개 및 지원 동기</label>
+                <Textarea value={introduction} onChange={(e) => setIntroduction(e.target.value)} placeholder="간단한 인사와 함께 본인의 강점을 어필해보세요! (최대 300자)" maxLength={300} rows={5} className="resize-none rounded-2xl border-border focus-visible:ring-primary/20 p-4 font-medium" />
+                <p className="text-[11px] text-muted-foreground mt-2 text-right font-bold px-1">{introduction.length}/300자</p>
+              </div>
+            )}
           </div>
-          <DialogFooter className="gap-2 sm:gap-0">
+          <DialogFooter className="gap-2 sm:gap-0 sticky bottom-0 pt-4 bg-background border-t border-border mt-4 pb-2">
             <Button variant="ghost" className="rounded-xl font-bold" onClick={() => setApplyDialogOpen(false)}>다음에 할게요</Button>
-            <Button onClick={() => applyMutation.mutate({ postId, introduction: introduction || undefined })} disabled={applyMutation.isPending} className="font-black rounded-xl px-8 shadow-lg shadow-primary/20">보내기</Button>
+            <Button onClick={handleApply} disabled={applyMutation.isPending} className="font-black rounded-xl px-8 shadow-lg shadow-primary/20">보내기</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -9,6 +9,7 @@ import {
   smallint,
   uniqueIndex,
   index,
+  jsonb,
 } from "drizzle-orm/pg-core";
 
 // ============================================================================
@@ -212,6 +213,7 @@ export const posts = pgTable("posts", {
   capacity: integer("capacity").notNull().default(10),
   deadline: timestamp("deadline"),
   keywords: text("keywords"),
+  formSchema: jsonb("formSchema"),
   imageUrl: text("imageUrl"),
   meetingType: varchar("meetingType", { length: 50 })
     .$type<"온라인" | "오프라인" | "온오프라인" | "미정">()
@@ -278,6 +280,7 @@ export const applications = pgTable(
     postId: integer("postId").notNull(),
     applicantId: integer("applicantId").notNull(),
     introduction: text("introduction"),
+    answers: jsonb("answers"),
     status: varchar("status", { length: 20 })
       .$type<"대기중" | "수락" | "거절">()
       .default("대기중")
