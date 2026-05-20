@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { trpc } from "@/lib/trpc";
-import { DefaultLayout } from "@/components/layout/DefaultLayout";
+import Layout from "@/components/Layout";
 
 export default function BlockManage() {
   const utils = trpc.useUtils();
@@ -24,7 +24,7 @@ export default function BlockManage() {
   });
 
   return (
-    <DefaultLayout>
+    <Layout>
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-4">
@@ -96,6 +96,6 @@ export default function BlockManage() {
           )}
         </div>
       </div>
-    </DefaultLayout>
+    </Layout>
   );
 }
