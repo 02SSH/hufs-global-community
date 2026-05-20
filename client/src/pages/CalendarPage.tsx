@@ -27,7 +27,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Calendar, CalendarDayButton } from "@/components/ui/calendar";
 import { DayButton } from "react-day-picker";
-import { format, startOfDay, endOfDay, isWithinInterval, parseISO, isSameDay } from "date-fns";
+import { format, startOfDay, endOfDay, isWithinInterval, parseISO, isSameDay, startOfWeek, endOfWeek } from "date-fns";
 import { ko } from "date-fns/locale";
 import {
   Dialog,
@@ -285,7 +285,65 @@ export default function CalendarPage() {
   // 선택한 단일 날짜의 일정들
   const selectedDateEvents = getEventsForDate(selectedDate);
 
-  // 커스텀 DayButton 컴포넌트: 달력 셀 내부를 렌더링하고, 주말/공휴일 빨간색 강조 및 일정 바(Bar) 배치 구현
+  // 특정 날짜가 속한 주의 모든 이벤트에 대해 고정된 3개 라인(lane) 할당 (중복 방지 및 수평 정렬)
+  const getWeekEventLanes = (date: Date) => {
+    const weekStart = startOfWeek(date, { weekStartsOn: 0 }); // 일요일
+    const weekEnd = endOfWeek(date, { weekStartsOn: 0 }); // 토요일
+
+    // 이번 주와 겹치는 모든 이벤트 필터링
+    const weekEvents = events.filter((e) => {
+      const start = startOfDay(new Date(e.startDate));
+      const end = endOfDay(new Date(e.endDate));
+      return start <= weekEnd && end >= weekStart;
+    });
+
+    // 정렬 규칙: 1. 기간이 긴 것 우선, 2. 시작일이 빠른 것 우선, 3. 제목 사전순
+    const sorted = [...weekEvents].sort((a, b) => {
+      const aStart = new Date(a.startDate).getTime();
+      const bStart = new Date(b.startDate).getTime();
+      const aEnd = new Date(a.endDate).getTime();
+      const bEnd = new Date(b.endDate).getTime();
+      const aLen = aEnd - aStart;
+      const bLen = bEnd - bStart;
+
+      if (aLen !== bLen) return bLen - aLen;
+      if (aStart !== bStart) return aStart - bStart;
+      return a.title.localeCompare(b.title);
+    });
+
+    // 각 라인별 차지하는 일정 기록 (최대 3개 라인)
+    const lanes: CalendarEvent[][] = [[], [], []];
+    const eventToLane = new Map<string, number>();
+
+    for (const event of sorted) {
+      const eventStart = startOfDay(new Date(event.startDate));
+      const eventEnd = endOfDay(new Date(event.endDate));
+
+      let assignedLane = -1;
+      for (let l = 0; l < 3; l++) {
+        const laneEvents = lanes[l];
+        const isOccupied = laneEvents.some((le) => {
+          const leStart = startOfDay(new Date(le.startDate));
+          const leEnd = endOfDay(new Date(le.endDate));
+          return eventStart <= leEnd && eventEnd >= leStart;
+        });
+
+        if (!isOccupied) {
+          assignedLane = l;
+          break;
+        }
+      }
+
+      if (assignedLane !== -1) {
+        lanes[assignedLane].push(event);
+        eventToLane.set(event.id, assignedLane);
+      }
+    }
+
+    return { eventToLane, lanes };
+  };
+
+  // 커스텀 DayButton 컴포넌트: 달력 셀 내부를 렌더링하고, 주말/공휴일 빨간색 강조 및 일정 바(Bar) 수평 연결 구현
   const CustomDayButton = (dayButtonProps: React.ComponentProps<typeof DayButton>) => {
     const { day, modifiers, className, ...rest } = dayButtonProps;
     
@@ -297,10 +355,6 @@ export default function CalendarPage() {
 
     const isSelected = modifiers.selected;
 
-    // 하루 최대 3개의 주요 일정을 바 형태로 노출
-    const visibleEvents = dayEvents.slice(0, 3);
-    const hiddenCount = dayEvents.length - visibleEvents.length;
-
     const barColors: Record<CalendarCategory, string> = {
       academic: "bg-sky-50 text-sky-700 border-sky-150 dark:bg-sky-950/30 dark:text-sky-300 dark:border-sky-900/50",
       holiday: "bg-red-50 text-red-750 border-red-150 dark:bg-red-950/30 dark:text-red-300 dark:border-red-900/50",
@@ -308,21 +362,97 @@ export default function CalendarPage() {
       personal: "bg-indigo-50 text-indigo-750 border-indigo-150 dark:bg-indigo-950/30 dark:text-indigo-300 dark:border-indigo-900/50",
     };
 
+    const { eventToLane, lanes } = getWeekEventLanes(day.date);
+
+    // 이번 주에 등록된 이벤트 중 최대 차지하는 라인 수 구하기
+    let maxLaneIndex = -1;
+    eventToLane.forEach((laneIdx) => {
+      if (laneIdx > maxLaneIndex) maxLaneIndex = laneIdx;
+    });
+
+    const renderedLanes = [];
+    if (maxLaneIndex >= 0) {
+      for (let l = 0; l <= Math.min(maxLaneIndex, 2); l++) {
+        const laneEvent = lanes[l].find((e) => {
+          const start = startOfDay(new Date(e.startDate));
+          const end = endOfDay(new Date(e.endDate));
+          const current = startOfDay(day.date);
+          return current >= start && current <= end;
+        });
+
+        if (laneEvent) {
+          const barClass = barColors[laneEvent.category];
+          const eventStart = startOfDay(new Date(laneEvent.startDate));
+          const eventEnd = endOfDay(new Date(laneEvent.endDate));
+          const current = startOfDay(day.date);
+          
+          // 수평 연속성 판별 (주단위 경계 및 전체 기간 고려)
+          const continuesNext = !isSaturday && eventEnd > current;
+          const continuesPrev = !isSunday && eventStart < current;
+          const shouldShowText = !continuesPrev;
+
+          renderedLanes.push(
+            <div
+              key={laneEvent.id}
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedEvent(laneEvent);
+                setIsEditing(false);
+                setIsDetailOpen(true);
+              }}
+              className={cn(
+                "text-[10px] font-bold px-1.5 py-0.5 border text-left leading-normal transition-all duration-150 hover:brightness-95 hover:scale-[1.01] h-5 flex items-center select-none cursor-pointer",
+                barClass,
+                continuesPrev ? "rounded-l-none ml-[-6px] pl-0 border-l-0 z-10" : "rounded-l-md",
+                continuesNext ? "rounded-r-none mr-[-6px] pr-0 border-r-0 z-10" : "rounded-r-md"
+              )}
+              title={laneEvent.title}
+            >
+              {shouldShowText ? (
+                <span className="truncate w-full block">{laneEvent.title}</span>
+              ) : (
+                <span className="opacity-0 select-none">&nbsp;</span>
+              )}
+            </div>
+          );
+        } else {
+          // 일정이 없으면 빈 칸(Spacer) 렌더링으로 세로 정렬 유지
+          renderedLanes.push(
+            <div key={`empty-lane-${l}`} className="h-5 opacity-0 pointer-events-none select-none">
+              &nbsp;
+            </div>
+          );
+        }
+      }
+    }
+
+    // 렌더링된 이벤트 수와 실제 총 이벤트 수 차이 계산하여 D-Day 더보기 카운트 산정
+    const renderedVisibleCount = lanes.slice(0, 3).filter((lane) => {
+      return lane.some((e) => {
+        const start = startOfDay(new Date(e.startDate));
+        const end = endOfDay(new Date(e.endDate));
+        const current = startOfDay(day.date);
+        return current >= start && current <= end;
+      });
+    }).length;
+
+    const hiddenCount = dayEvents.length - renderedVisibleCount;
+
     return (
       <CalendarDayButton
         day={day}
         modifiers={modifiers}
         className={cn(
           className,
-          "relative transition-all duration-200 overflow-hidden hover:bg-muted/40",
+          "relative transition-all duration-200 hover:bg-muted/40",
           "h-full w-full aspect-auto flex flex-col justify-start items-stretch p-1 min-h-[90px] md:min-h-[110px]",
           isWeekendOrHoliday && "text-rose-500 font-bold",
           isSaturday && "text-sky-500 font-semibold",
-          isSelected && "bg-primary/5 ring-1 ring-primary text-foreground font-black shadow-xs"
+          isSelected && "data-[selected-single=true]:bg-primary/5 data-[selected-single=true]:text-foreground bg-primary/5 ring-1 ring-primary text-foreground font-black shadow-xs"
         )}
         {...rest}
       >
-        <div className="flex flex-col items-stretch justify-start h-full w-full py-0.5 text-left select-none gap-1 overflow-hidden">
+        <div className="flex flex-col items-stretch justify-start h-full w-full py-0.5 text-left select-none gap-1 overflow-visible">
           {/* 일자 헤더 */}
           <div className="flex items-center justify-start px-1">
             <span className={cn(
@@ -334,22 +464,8 @@ export default function CalendarPage() {
           </div>
 
           {/* 일정 바 리스트 */}
-          <div className="flex flex-col gap-0.5 mt-0.5 px-0.5 overflow-hidden">
-            {visibleEvents.map((event) => {
-              const barClass = barColors[event.category];
-              return (
-                <div
-                  key={event.id}
-                  className={cn(
-                    "text-[10px] font-semibold px-1.5 py-0.5 rounded-md truncate w-full border text-left leading-normal transition-all duration-150 hover:brightness-95 hover:scale-[1.01]",
-                    barClass
-                  )}
-                  title={event.title}
-                >
-                  {event.title}
-                </div>
-              );
-            })}
+          <div className="flex flex-col gap-0.5 mt-0.5 px-0.5 overflow-visible">
+            {renderedLanes}
             
             {hiddenCount > 0 && (
               <div className="text-[9px] font-black text-muted-foreground px-1 py-0.5">
