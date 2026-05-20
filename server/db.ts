@@ -676,9 +676,22 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
   if (!db) return [];
 
   try {
+    // 차단한 사용자 목록 조회
+    const blockedIds = await getBlockedUserIds(userId);
+
     // 사용자 프로필 키워드 조회
     const profile = await getProfileByUserId(userId);
     
+    // 기본 쿼리 조건들
+    const baseConditions = [
+      eq(posts.status, "모집중"),
+      or(sql`${posts.deadline} IS NULL`, sql`${posts.deadline} > NOW()`)
+    ];
+
+    if (blockedIds.length > 0) {
+      baseConditions.push(notInArray(posts.authorId, blockedIds));
+    }
+
     // 기본 쿼리 베이스 (좋아요/댓글 수 포함)
     const baseQuery = db
       .select({
@@ -690,10 +703,7 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
       })
       .from(posts)
       .leftJoin(users, eq(posts.authorId, users.id))
-      .where(and(
-        eq(posts.status, "모집중"),
-        or(sql`${posts.deadline} IS NULL`, sql`${posts.deadline} > NOW()`)
-      ));
+      .where(and(...baseConditions));
 
     // main 의 새 반환 구조: { profile: { keywords, ... } | null, name, avatarUrl, email }
     const profileKeywords = profile?.profile?.keywords;
@@ -713,6 +723,17 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
     // 키워드 매칭 — drizzle 은 같은 쿼리에 .where 를 두 번 못 붙이므로
     // 새 쿼리를 처음부터 키워드 조건 포함해 만든다.
     const keywordConditions = userKeywords.map((kw) => like(posts.keywords, `%${kw}%`));
+    
+    const allPostsConditions = [
+      eq(posts.status, "모집중"),
+      or(sql`${posts.deadline} IS NULL`, sql`${posts.deadline} > NOW()`),
+      or(...keywordConditions)
+    ];
+
+    if (blockedIds.length > 0) {
+      allPostsConditions.push(notInArray(posts.authorId, blockedIds));
+    }
+
     const allPosts = await db
       .select({
         post: posts,
@@ -723,11 +744,7 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
       })
       .from(posts)
       .leftJoin(users, eq(posts.authorId, users.id))
-      .where(and(
-        eq(posts.status, "모집중"),
-        or(sql`${posts.deadline} IS NULL`, sql`${posts.deadline} > NOW()`),
-        or(...keywordConditions)
-      ))
+      .where(and(...allPostsConditions))
       .orderBy(desc(posts.createdAt))
       .limit(limit * 3);
 
@@ -751,6 +768,8 @@ export async function getRecommendedPosts(userId: number, limit = 6) {
     scored.sort((a, b) => b.score - a.score);
     return scored.slice(0, limit);
   } catch (error) {
+    console.error("추천 게시글 조회 중 오류 발생:", error);
+    return [];
   }
 }
 
