@@ -364,13 +364,13 @@ export default function CalendarPage() {
 
     const { eventToLane, lanes } = getWeekEventLanes(day.date);
 
-    // 이번 주에 등록된 이벤트 중 최대 차지하는 라인 수 구하기
+    // 이번 주에 등록된 이벤트 중 최대 차지하는 라인 인덱스 구하기
     let maxLaneIndex = -1;
     eventToLane.forEach((laneIdx) => {
       if (laneIdx > maxLaneIndex) maxLaneIndex = laneIdx;
     });
 
-    const renderedLanes = [];
+    const renderedLanes: React.ReactNode[] = [];
     if (maxLaneIndex >= 0) {
       for (let l = 0; l <= Math.min(maxLaneIndex, 2); l++) {
         const laneEvent = lanes[l].find((e) => {
@@ -384,12 +384,22 @@ export default function CalendarPage() {
           const barClass = barColors[laneEvent.category];
           const eventStart = startOfDay(new Date(laneEvent.startDate));
           const eventEnd = endOfDay(new Date(laneEvent.endDate));
-          const current = startOfDay(day.date);
-          
-          // 수평 연속성 판별 (주단위 경계 및 전체 기간 고려)
-          const continuesNext = !isSaturday && eventEnd > current;
-          const continuesPrev = !isSunday && eventStart < current;
-          const shouldShowText = !continuesPrev;
+
+          // 단일일 일정은 continuesNext/Prev 모두 false
+          const continuesNext = !isSaturday && eventEnd > endOfDay(day.date);
+          const continuesPrev = !isSunday && eventStart < startOfDay(day.date);
+
+          // 이번 주 내 세그먼트 컬럼 범위 계산 (0=일, 6=토)
+          const wkStart = startOfWeek(day.date, { weekStartsOn: 0 });
+          const wkEnd = endOfWeek(day.date, { weekStartsOn: 0 });
+          const segStartCol = eventStart <= wkStart ? 0 : eventStart.getDay();
+          const segEndCol = eventEnd >= wkEnd ? 6 : eventEnd.getDay();
+          const currentCol = day.date.getDay();
+          const segLen = segEndCol - segStartCol + 1;
+          const midCol = segStartCol + Math.floor(segLen / 2);
+
+          // 세그먼트 정중앙 날짜에만 텍스트 노출
+          const shouldShowText = currentCol === midCol;
 
           renderedLanes.push(
             <div
@@ -401,22 +411,22 @@ export default function CalendarPage() {
                 setIsDetailOpen(true);
               }}
               className={cn(
-                "text-[10px] font-bold px-1.5 py-0.5 border text-left leading-normal transition-all duration-150 hover:brightness-95 hover:scale-[1.01] h-5 flex items-center select-none cursor-pointer",
+                "text-[10px] font-bold px-1.5 py-0.5 border text-center justify-center leading-normal transition-all duration-150 hover:brightness-95 h-5 flex items-center select-none cursor-pointer",
                 barClass,
-                continuesPrev ? "rounded-l-none ml-[-6px] pl-0 border-l-0 z-10" : "rounded-l-md",
-                continuesNext ? "rounded-r-none mr-[-6px] pr-0 border-r-0 z-10" : "rounded-r-md"
+                continuesPrev ? "rounded-l-none ml-[-7px] pl-0 border-l-0" : "rounded-l-md",
+                continuesNext ? "rounded-r-none mr-[-7px] pr-0 border-r-0" : "rounded-r-md"
               )}
               title={laneEvent.title}
             >
               {shouldShowText ? (
-                <span className="truncate w-full block">{laneEvent.title}</span>
+                <span className="truncate w-full block text-center">{laneEvent.title}</span>
               ) : (
                 <span className="opacity-0 select-none">&nbsp;</span>
               )}
             </div>
           );
         } else {
-          // 일정이 없으면 빈 칸(Spacer) 렌더링으로 세로 정렬 유지
+          // 이 라인에 일정 없으면 Spacer로 높이 유지
           renderedLanes.push(
             <div key={`empty-lane-${l}`} className="h-5 opacity-0 pointer-events-none select-none">
               &nbsp;
@@ -546,9 +556,9 @@ export default function CalendarPage() {
                   month: "w-full gap-4",
                   table: "w-full border-collapse mt-2",
                   weekdays: "flex w-full mb-1 border-b border-border/40 pb-2",
-                  weekday: "text-muted-foreground font-bold text-[0.8rem] flex-1 text-center py-1",
+                  weekday: "text-muted-foreground font-bold text-[0.8rem] w-[14.2857%] min-w-[14.2857%] max-w-[14.2857%] text-center py-1",
                   week: "flex w-full mt-1.5 min-h-[90px] md:min-h-[110px] border-b border-border/20 last:border-b-0",
-                  day: "h-full flex-1 p-0 group",
+                  day: "h-full w-[14.2857%] min-w-[14.2857%] max-w-[14.2857%] p-0 group",
                 }}
                 components={{
                   DayButton: CustomDayButton,
