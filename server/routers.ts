@@ -782,6 +782,7 @@ export const appRouter = router({
         z.object({
           applicationId: z.number(),
           status: z.enum(["수락", "거절"]),
+          rejectReason: z.string().optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -803,7 +804,38 @@ export const appRouter = router({
         if (post.post.authorId !== ctx.user.id && ctx.user.role !== "admin") {
           throw new TRPCError({ code: "FORBIDDEN", message: "처리 권한이 없습니다." });
         }
-        return updateApplicationStatus(input.applicationId, input.status);
+        return updateApplicationStatus(input.applicationId, input.status, input.rejectReason);
+      }),
+  }),
+
+  // [차단 관련 API]
+  block: router({
+    list: protectedVerifiedProcedure.query(async ({ ctx }) => {
+      const { listBlockedUsers } = await import("./db");
+      return listBlockedUsers(ctx.user.id);
+    }),
+    block: protectedVerifiedProcedure
+      .input(z.object({ blockedId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.id === input.blockedId) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "자기 자신을 차단할 수 없습니다." });
+        }
+        const { createBlock } = await import("./db");
+        return createBlock(ctx.user.id, input.blockedId);
+      }),
+    unblock: protectedVerifiedProcedure
+      .input(z.object({ blockedId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const { deleteBlock } = await import("./db");
+        await deleteBlock(ctx.user.id, input.blockedId);
+        return { success: true };
+      }),
+    check: protectedVerifiedProcedure
+      .input(z.object({ blockedId: z.number() }))
+      .query(async ({ ctx, input }) => {
+        const { getBlockedUserIds } = await import("./db");
+        const blockedIds = await getBlockedUserIds(ctx.user.id);
+        return blockedIds.includes(input.blockedId);
       }),
   }),
 

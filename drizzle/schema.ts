@@ -285,6 +285,7 @@ export const applications = pgTable(
       .$type<"대기중" | "수락" | "거절">()
       .default("대기중")
       .notNull(),
+    rejectReason: text("rejectReason"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt")
       .defaultNow()

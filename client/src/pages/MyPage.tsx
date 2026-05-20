@@ -221,6 +221,7 @@ export default function MyPage() {
             </div>
           </div>
           <div className="flex gap-2">
+            <Link href="/blocks"><Button variant="outline" size="sm" className="font-bold rounded-xl px-4 h-11 border-border">차단 관리</Button></Link>
             <Link href="/profile"><Button variant="outline" size="sm" className="font-bold rounded-xl px-4 h-11 border-border">프로필 설정</Button></Link>
             <Link href="/post/new"><Button size="sm" className="gap-2 font-black rounded-xl px-6 h-11 shadow-lg shadow-primary/10"><PenSquare className="w-4 h-4" /> 모집 글 작성</Button></Link>
           </div>
@@ -300,6 +301,11 @@ export default function MyPage() {
                             <span className={`flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full border ${statusConfig.color}`}><StatusIcon className="w-3 h-3" />{statusConfig.label}</span>
                           </div>
                           <h3 className="font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1">{post.title}</h3>
+                          {application.status === "거절" && application.rejectReason && (
+                            <p className="mt-2 text-xs text-red-600 bg-red-50 p-2 rounded-md border border-red-100">
+                              사유: {application.rejectReason}
+                            </p>
+                          )}
                           <p className="text-[11px] text-muted-foreground mt-2 font-medium">{new Date(application.createdAt).toLocaleDateString("ko-KR")} 신청</p>
                         </div>
                         <ArrowRight className="w-4 h-4 text-muted-foreground flex-shrink-0 group-hover:text-primary transition-colors mt-1" />

@@ -18,6 +18,7 @@ import UserProfile from "./pages/UserProfile";
 import MyPage from "./pages/MyPage";
 import Admin from "./pages/Admin";
 import Messages from "./pages/Messages";
+import BlockManage from "./pages/BlockManage";
 import OnboardingEmail from "./pages/onboarding/Email";
 import OnboardingVerify from "./pages/onboarding/Verify";
 import OnboardingProfile from "./pages/onboarding/Profile";
@@ -96,6 +97,7 @@ function Router() {
       <Route path="/mypage" component={MyPage} />
       <Route path="/admin" component={Admin} />
       <Route path="/messages" component={Messages} />
+      <Route path="/blocks" component={BlockManage} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />
     </Switch>

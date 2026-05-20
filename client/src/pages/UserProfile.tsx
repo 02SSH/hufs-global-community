@@ -12,7 +12,11 @@ import {
   Eye,
   MessageSquare,
   ChevronLeft,
+  UserX,
+  UserCheck,
 } from "lucide-react";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { toast } from "sonner";
 
 const CATEGORY_STYLES: Record<string, string> = {
   동아리: "bg-blue-100 text-blue-700",
@@ -29,6 +33,42 @@ export default function UserProfile() {
     { userId },
     { enabled: !!userId }
   );
+
+  const { user, isAuthenticated } = useAuth();
+  const utils = trpc.useUtils();
+
+  const { data: isBlocked } = trpc.block.check.useQuery(
+    { blockedId: userId },
+    { enabled: !!userId && isAuthenticated && user?.id !== userId }
+  );
+
+  const blockMutation = trpc.block.block.useMutation({
+    onSuccess: () => {
+      toast.success("해당 사용자를 차단했습니다.");
+      utils.block.check.invalidate({ blockedId: userId });
+      utils.post.list.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const unblockMutation = trpc.block.unblock.useMutation({
+    onSuccess: () => {
+      toast.success("해당 사용자의 차단이 해제되었습니다.");
+      utils.block.check.invalidate({ blockedId: userId });
+      utils.post.list.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const handleBlockToggle = () => {
+    if (isBlocked) {
+      unblockMutation.mutate({ blockedId: userId });
+    } else {
+      if (confirm("이 사용자를 차단하시겠습니까? 차단 시 목록에서 서로의 글이 보이지 않습니다.")) {
+        blockMutation.mutate({ blockedId: userId });
+      }
+    }
+  };
 
   const { data: userPosts, isLoading: postsLoading } = trpc.post.getByAuthorId.useQuery(
     { authorId: userId },
@@ -145,11 +185,32 @@ export default function UserProfile() {
                     )}
 
                     {/* Action */}
-                    <div className="pt-4">
+                    <div className="pt-4 space-y-2">
                       <Button className="w-full gap-2 font-bold rounded-2xl h-12 shadow-lg shadow-primary/10">
                         <MessageSquare className="w-4 h-4" />
                         메시지 보내기
                       </Button>
+                      
+                      {isAuthenticated && user?.id !== userId && (
+                        <Button
+                          variant={isBlocked ? "outline" : "destructive"}
+                          className="w-full gap-2 font-bold rounded-2xl h-12 shadow-sm"
+                          onClick={handleBlockToggle}
+                          disabled={blockMutation.isPending || unblockMutation.isPending}
+                        >
+                          {isBlocked ? (
+                            <>
+                              <UserCheck className="w-4 h-4" />
+                              차단 해제
+                            </>
+                          ) : (
+                            <>
+                              <UserX className="w-4 h-4" />
+                              사용자 차단
+                            </>
+                          )}
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </div>

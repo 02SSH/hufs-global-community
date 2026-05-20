@@ -21,6 +21,9 @@ import {
   Legend
 } from "recharts";
 import { FormQuestion } from "./PostForm";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { toast } from "sonner";
 
 const COLORS = ['#0ea5e9', '#3b82f6', '#8b5cf6', '#d946ef', '#f43f5e', '#f97316', '#eab308', '#22c55e'];
 
@@ -31,6 +34,8 @@ export default function PostManage() {
   const { user } = useAuth();
   
   const [activeTab, setActiveTab] = useState<"list" | "stats">("list");
+  const [rejectAppId, setRejectAppId] = useState<number | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
 
   const { data: postData, isLoading: postLoading } = trpc.post.get.useQuery({ id: postId }, { enabled: !!postId });
   const { data: appData, isLoading: appLoading } = trpc.application.listByPost.useQuery({ postId }, { enabled: !!postId });
@@ -39,8 +44,17 @@ export default function PostManage() {
   const updateStatusMutation = trpc.application.updateStatus.useMutation({
     onSuccess: () => {
       utils.application.listByPost.invalidate({ postId });
-    }
+      setRejectAppId(null);
+      setRejectReason("");
+      toast.success("상태가 업데이트되었습니다.");
+    },
+    onError: (err) => toast.error(err.message)
   });
+
+  const handleRejectSubmit = () => {
+    if (!rejectAppId) return;
+    updateStatusMutation.mutate({ applicationId: rejectAppId, status: "거절", rejectReason });
+  };
 
   const isAuthor = user?.id === postData?.post.authorId;
   const isAdmin = user?.role === "admin";
@@ -217,7 +231,10 @@ export default function PostManage() {
                               size="sm" 
                               variant={application.status === "거절" ? "destructive" : "outline"}
                               className={application.status === "거절" ? "bg-red-500 font-bold" : "font-bold hover:bg-red-50 hover:text-red-600 hover:border-red-200"}
-                              onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "거절" })}
+                              onClick={() => {
+                                setRejectAppId(application.id);
+                                setRejectReason(application.rejectReason || "");
+                              }}
                             >
                               거절
                             </Button>
@@ -325,6 +342,27 @@ export default function PostManage() {
 
         </div>
       </div>
+      
+      <Dialog open={!!rejectAppId} onOpenChange={(open) => !open && setRejectAppId(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>지원 거절 사유 작성</DialogTitle>
+            <DialogDescription>
+              지원자에게 전달될 거절 사유를 작성해주세요. (선택사항)
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea 
+            placeholder="거절 사유를 입력하세요..." 
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            className="mt-4"
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejectAppId(null)}>취소</Button>
+            <Button variant="destructive" onClick={handleRejectSubmit} disabled={updateStatusMutation.isPending}>거절 처리</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 }

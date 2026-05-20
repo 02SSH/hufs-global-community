@@ -658,11 +658,12 @@ export async function getApplicationsByUser(applicantId: number) {
 // * 신청서의 상태(수락/거절)를 업데이트하는 함수
 export async function updateApplicationStatus(
   id: number,
-  status: Application["status"]
+  status: Application["status"],
+  rejectReason?: string | null
 ) {
   const db = await getDb();
   if (!db) throw new Error("DB 사용 불가능");
-  await db.update(applications).set({ status }).where(eq(applications.id, id));
+  await db.update(applications).set({ status, rejectReason: rejectReason || null }).where(eq(applications.id, id));
   const rows = await db.select().from(applications).where(eq(applications.id, id)).limit(1);
   return rows[0];
 }
@@ -1084,7 +1085,7 @@ export async function insertAuditLog(input: {
 export async function listDepartments(): Promise<Department[]> {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(departments).orderBy(departments.id);
+  return db.select().from(departments).orderBy(departments.name);
 }
 
 /** 학과 단건 조회 (FK 검증용). */
@@ -1236,6 +1237,22 @@ export async function getBlockedUserIds(userId: number): Promise<number[]> {
   if (!db) return [];
   const rows = await db.select({ blockedId: blocks.blockedId }).from(blocks).where(eq(blocks.blockerId, userId));
   return rows.map((r) => r.blockedId);
+}
+
+export async function listBlockedUsers(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: users.id,
+      name: users.name,
+      avatarUrl: users.avatarUrl,
+      email: users.email,
+    })
+    .from(blocks)
+    .innerJoin(users, eq(blocks.blockedId, users.id))
+    .where(eq(blocks.blockerId, userId))
+    .orderBy(desc(blocks.createdAt));
 }
 
 // ─── 신고(Reports) 관련 함수 ───────────────────────────────────────────────────
