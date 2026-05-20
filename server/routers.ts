@@ -109,7 +109,7 @@ const formSchemaInput = z.array(z.object({
 const postCreateInput = z.object({
   category: categoryEnum,
   title: z.string().min(2).max(200),
-  content: z.string().min(10),
+  content: z.string().min(1, "내용을 최소 1자 이상 입력해주세요."),
   capacity: z.number().int().min(1).max(999),
   deadline: z.string().optional(), // ISO 문자열 형태의 마감기한
   keywords: z.array(z.string().max(30)).max(10).optional(),

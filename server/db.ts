@@ -1085,7 +1085,8 @@ export async function insertAuditLog(input: {
 export async function listDepartments(): Promise<Department[]> {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(departments).orderBy(departments.name);
+  const rows = await db.select().from(departments);
+  return rows.sort((a, b) => a.name.localeCompare(b.name, 'ko-KR'));
 }
 
 /** 학과 단건 조회 (FK 검증용). */
