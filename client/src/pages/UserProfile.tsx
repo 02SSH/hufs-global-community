@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import Layout from "@/components/Layout";
+import MessageModal from "@/components/MessageModal";
 import { Button } from "@/components/ui/button";
 import { useLocation, Link, useParams } from "wouter";
 import {
@@ -36,6 +38,8 @@ export default function UserProfile() {
 
   const { user, isAuthenticated } = useAuth();
   const utils = trpc.useUtils();
+
+  const [messageModalOpen, setMessageModalOpen] = useState(false);
 
   const { data: isBlocked } = trpc.block.check.useQuery(
     { blockedId: userId },
@@ -186,7 +190,11 @@ export default function UserProfile() {
 
                     {/* Action */}
                     <div className="pt-4 space-y-2">
-                      <Button className="w-full gap-2 font-bold rounded-2xl h-12 shadow-lg shadow-primary/10">
+                      <Button 
+                        className="w-full gap-2 font-bold rounded-2xl h-12 shadow-lg shadow-primary/10"
+                        onClick={() => setMessageModalOpen(true)}
+                        disabled={!isAuthenticated || user?.id === userId}
+                      >
                         <MessageSquare className="w-4 h-4" />
                         메시지 보내기
                       </Button>
@@ -292,6 +300,15 @@ export default function UserProfile() {
           </div>
         </div>
       </div>
+
+      {messageModalOpen && (
+        <MessageModal
+          open={messageModalOpen}
+          onOpenChange={setMessageModalOpen}
+          receiverId={userId}
+          receiverName={name || "사용자"}
+        />
+      )}
     </Layout>
   );
 }
