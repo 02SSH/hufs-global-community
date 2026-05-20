@@ -213,6 +213,12 @@ export default function PostManage() {
                           ) : (
                             <p className="text-sm font-medium">{application.introduction}</p>
                           )}
+                          {application.status === "거절" && application.rejectReason && (
+                            <div className="mt-3 bg-red-50/50 p-3 rounded-xl border border-red-100">
+                              <p className="text-[11px] text-red-600 font-bold mb-1">작성한 거절 코멘트</p>
+                              <p className="text-sm text-red-700 font-medium">{application.rejectReason}</p>
+                            </div>
+                          )}
                         </td>
                         <td className="px-6 py-5 text-sm text-muted-foreground font-medium">
                           {new Date(application.createdAt).toLocaleDateString("ko-KR")}
