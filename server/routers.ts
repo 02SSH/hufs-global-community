@@ -904,28 +904,7 @@ export const appRouter = router({
       }),
   }),
 
-  // [차단 관련 API]
-  block: router({
-    create: protectedVerifiedProcedure
-      .input(z.object({ blockedId: z.number() }))
-      .mutation(async ({ ctx, input }) => {
-        if (input.blockedId === ctx.user.id) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "본인을 차단할 수 없습니다." });
-        }
-        return createBlock(ctx.user.id, input.blockedId);
-      }),
-      
-    delete: protectedVerifiedProcedure
-      .input(z.object({ blockedId: z.number() }))
-      .mutation(async ({ ctx, input }) => {
-        await deleteBlock(ctx.user.id, input.blockedId);
-        return { success: true };
-      }),
-      
-    list: protectedVerifiedProcedure.query(async ({ ctx }) => {
-      return getBlockedUserIds(ctx.user.id);
-    }),
-  }),
+
 
   // [메시지 관련 API] — 모두 정회원만
   message: router({

@@ -165,7 +165,7 @@ export default function PostDetail() {
     onSuccess: () => utils.comment.list.invalidate({ postId }),
   });
 
-  const blockMutation = trpc.block.create.useMutation({
+  const blockMutation = trpc.block.block.useMutation({
     onSuccess: () => {
       toast.success("사용자가 차단되었습니다.");
       utils.post.list.invalidate();
