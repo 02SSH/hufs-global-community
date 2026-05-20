@@ -37,6 +37,8 @@ import {
   Pencil,
   Trash2,
   CheckCircle,
+  XCircle,
+  Clock,
   ClipboardList,
   MessageSquare,
   Heart,
@@ -545,10 +547,34 @@ export default function PostDetail() {
                   {!isAuthor && (
                     <div className="space-y-4 relative z-10">
                       {myApplication ? (
-                        <div className="w-full py-5 bg-primary/5 rounded-2xl border-2 border-primary/10 text-center group">
-                          <CheckCircle className="w-6 h-6 text-primary mx-auto mb-2 animate-bounce" />
-                          <p className="text-primary font-black text-base">신청 완료!</p>
+                        <div className={`w-full py-5 px-4 rounded-2xl border-2 text-center group ${
+                          myApplication.status === "수락" 
+                            ? "bg-emerald-50/30 border-emerald-500/20 text-emerald-700" 
+                            : myApplication.status === "거절" 
+                            ? "bg-red-50/30 border-red-500/20 text-red-700" 
+                            : "bg-amber-50/30 border-amber-500/20 text-amber-700"
+                        }`}>
+                          {myApplication.status === "수락" ? (
+                            <CheckCircle className="w-6 h-6 text-emerald-500 mx-auto mb-2 animate-bounce" />
+                          ) : myApplication.status === "거절" ? (
+                            <XCircle className="w-6 h-6 text-red-500 mx-auto mb-2" />
+                          ) : (
+                            <Clock className="w-6 h-6 text-amber-500 mx-auto mb-2 animate-pulse" />
+                          )}
+                          <p className="font-black text-base">
+                            {myApplication.status === "수락" 
+                              ? "신청이 수락되었습니다!" 
+                              : myApplication.status === "거절" 
+                              ? "신청이 거절되었습니다" 
+                              : "신청 완료!"}
+                          </p>
                           <p className="text-[11px] text-muted-foreground mt-1 font-bold">현재 상태: {myApplication.status}</p>
+                          {myApplication.status === "거절" && myApplication.rejectReason && (
+                            <div className="mt-3 bg-red-50/80 p-3 rounded-xl border border-red-100 text-left">
+                              <p className="text-[10px] text-red-600 font-black mb-1">거절 사유</p>
+                              <p className="text-xs text-red-700 font-medium whitespace-pre-wrap">{myApplication.rejectReason}</p>
+                            </div>
+                          )}
                         </div>
                       ) : displayStatus === "마감" ? (
                         <Button disabled className="w-full h-16 rounded-2xl text-lg font-black opacity-50 cursor-not-allowed">모집 마감</Button>
