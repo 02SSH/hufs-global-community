@@ -285,7 +285,7 @@ export default function CalendarPage() {
   // 선택한 단일 날짜의 일정들
   const selectedDateEvents = getEventsForDate(selectedDate);
 
-  // 커스텀 DayButton 컴포넌트: 달력 셀 내부를 렌더링하고, 주말/공휴일 빨간색 강조 및 일정 닷 배치 구현
+  // 커스텀 DayButton 컴포넌트: 달력 셀 내부를 렌더링하고, 주말/공휴일 빨간색 강조 및 일정 바(Bar) 배치 구현
   const CustomDayButton = (dayButtonProps: React.ComponentProps<typeof DayButton>) => {
     const { day, modifiers, className, ...rest } = dayButtonProps;
     
@@ -295,12 +295,18 @@ export default function CalendarPage() {
     const isWeekendOrHoliday = isSunday || isHoliday;
     const isSaturday = day.date.getDay() === 6;
 
-    const hasAcademic = dayEvents.some((e) => e.category === "academic");
-    const hasRecruitment = dayEvents.some((e) => e.category === "recruitment");
-    const hasPersonal = dayEvents.some((e) => e.category === "personal");
-    const hasHolidayCategory = dayEvents.some((e) => e.category === "holiday");
-
     const isSelected = modifiers.selected;
+
+    // 하루 최대 3개의 주요 일정을 바 형태로 노출
+    const visibleEvents = dayEvents.slice(0, 3);
+    const hiddenCount = dayEvents.length - visibleEvents.length;
+
+    const barColors: Record<CalendarCategory, string> = {
+      academic: "bg-sky-50 text-sky-700 border-sky-150 dark:bg-sky-950/30 dark:text-sky-300 dark:border-sky-900/50",
+      holiday: "bg-red-50 text-red-750 border-red-150 dark:bg-red-950/30 dark:text-red-300 dark:border-red-900/50",
+      recruitment: "bg-rose-50 text-rose-750 border-rose-150 dark:bg-rose-950/30 dark:text-rose-300 dark:border-rose-900/50",
+      personal: "bg-indigo-50 text-indigo-750 border-indigo-150 dark:bg-indigo-950/30 dark:text-indigo-300 dark:border-indigo-900/50",
+    };
 
     return (
       <CalendarDayButton
@@ -309,31 +315,46 @@ export default function CalendarPage() {
         className={cn(
           className,
           "relative transition-all duration-200 overflow-hidden hover:bg-muted/40",
+          "h-full w-full aspect-auto flex flex-col justify-start items-stretch p-1 min-h-[90px] md:min-h-[110px]",
           isWeekendOrHoliday && "text-rose-500 font-bold",
           isSaturday && "text-sky-500 font-semibold",
-          isSelected && "bg-primary text-primary-foreground font-black hover:bg-primary/90 shadow-sm"
+          isSelected && "bg-primary/5 ring-1 ring-primary text-foreground font-black shadow-xs"
         )}
         {...rest}
       >
-        <div className="flex flex-col items-center justify-between h-full w-full py-1 text-center select-none">
-          <span className={cn(
-            "text-sm font-semibold flex items-center justify-center w-7 h-7 rounded-full transition-all",
-            isSelected ? "text-primary-foreground font-black" : ""
-          )}>
-            {day.date.getDate()}
-          </span>
-          <div className="flex gap-1 justify-center mt-0.5 h-1.5 w-full">
-            {hasHolidayCategory && (
-              <span className="w-1.5 h-1.5 rounded-full bg-red-400 shadow-sm" title="공휴일" />
-            )}
-            {hasAcademic && (
-              <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-sm" title="학사일정" />
-            )}
-            {hasRecruitment && (
-              <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shadow-sm" title="모집 마감" />
-            )}
-            {hasPersonal && (
-              <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 shadow-sm" title="개인 일정" />
+        <div className="flex flex-col items-stretch justify-start h-full w-full py-0.5 text-left select-none gap-1 overflow-hidden">
+          {/* 일자 헤더 */}
+          <div className="flex items-center justify-start px-1">
+            <span className={cn(
+              "text-xs font-bold flex items-center justify-center w-6 h-6 rounded-full transition-all",
+              isSelected ? "text-primary-foreground bg-primary font-black shadow-sm" : ""
+            )}>
+              {day.date.getDate()}
+            </span>
+          </div>
+
+          {/* 일정 바 리스트 */}
+          <div className="flex flex-col gap-0.5 mt-0.5 px-0.5 overflow-hidden">
+            {visibleEvents.map((event) => {
+              const barClass = barColors[event.category];
+              return (
+                <div
+                  key={event.id}
+                  className={cn(
+                    "text-[10px] font-semibold px-1.5 py-0.5 rounded-md truncate w-full border text-left leading-normal transition-all duration-150 hover:brightness-95 hover:scale-[1.01]",
+                    barClass
+                  )}
+                  title={event.title}
+                >
+                  {event.title}
+                </div>
+              );
+            })}
+            
+            {hiddenCount > 0 && (
+              <div className="text-[9px] font-black text-muted-foreground px-1 py-0.5">
+                + {hiddenCount}개 더보기
+              </div>
             )}
           </div>
         </div>
@@ -410,8 +431,8 @@ export default function CalendarPage() {
                   table: "w-full border-collapse mt-2",
                   weekdays: "flex w-full mb-1 border-b border-border/40 pb-2",
                   weekday: "text-muted-foreground font-bold text-[0.8rem] flex-1 text-center py-1",
-                  week: "flex w-full mt-1.5 h-16 border-b border-border/20 last:border-b-0",
-                  day: "h-full flex-1 p-0 aspect-square group",
+                  week: "flex w-full mt-1.5 min-h-[90px] md:min-h-[110px] border-b border-border/20 last:border-b-0",
+                  day: "h-full flex-1 p-0 group",
                 }}
                 components={{
                   DayButton: CustomDayButton,
@@ -420,22 +441,22 @@ export default function CalendarPage() {
             </div>
 
             {/* 하단 범례 */}
-            <div className="flex flex-wrap gap-4 mt-6 pt-4 border-t border-border/60 justify-center text-xs font-semibold text-muted-foreground">
+            <div className="flex flex-wrap gap-6 mt-6 pt-4 border-t border-border/60 justify-center text-xs font-semibold text-muted-foreground">
               <div className="flex items-center gap-2">
                 <span className="w-3 h-3 rounded-full bg-red-400" />
-                <span>공휴일 / 일요일 (빨간색)</span>
+                <span>공휴일 / 일요일</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-3 h-3 rounded-full bg-sky-400" />
-                <span>학사일정 (파스텔 하늘색)</span>
+                <span>학사일정</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-3 h-3 rounded-full bg-rose-400" />
-                <span>모집 마감일 (파스텔 로즈)</span>
+                <span>모집 마감일</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-3 h-3 rounded-full bg-indigo-400" />
-                <span>개인 일정 (파스텔 남색)</span>
+                <span>개인 일정</span>
               </div>
             </div>
           </div>
