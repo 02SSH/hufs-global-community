@@ -216,7 +216,7 @@ export async function upsertProfile(
 // * 게시글 목록을 조회하는 함수 (좋아요/댓글 수 포함)
 // * 게시글 목록을 조회하는 함수 (좋아요/댓글 수 포함)
 export async function listPosts(opts: {
-  category?: "동아리" | "학회" | "스터디";
+  category?: "동아리" | "학회" | "스터디" | "인기";
   keyword?: string;
   search?: string;
   status?: "모집중" | "마감";
@@ -242,7 +242,11 @@ export async function listPosts(opts: {
       }
     }
 
-    if (opts.category) conditions.push(eq(posts.category, opts.category));
+    if (opts.category === "인기") {
+      conditions.push(sql`(SELECT count(*)::int FROM likes WHERE likes."postId" = ${posts.id}) >= 10`);
+    } else if (opts.category) {
+      conditions.push(eq(posts.category, opts.category));
+    }
     
     // 마감된 글 제외 필터 (일반 목록 조회 시 기본 적용)
     // 명시적으로 '마감'을 요청하지 않은 경우, 마감된 글은 제외함

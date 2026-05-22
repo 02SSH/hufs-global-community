@@ -11,10 +11,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Link, useLocation } from "wouter";
-import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert, MessageSquare, Search, UserX, AlertTriangle, ShieldCheck, Calendar } from "lucide-react";
+import { BookOpen, Users, GraduationCap, PenSquare, LogOut, User, LayoutDashboard, ShieldAlert, MessageSquare, Search, UserX, AlertTriangle, ShieldCheck, Calendar, Menu } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
+import BoardSidebar from "./BoardSidebar";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -74,6 +75,8 @@ export default function Navbar() {
 
           {/* 2. 우측 액션 섹션 (로그인 여부에 따라 다르게 표시) */}
           <div className="flex items-center gap-2">
+            {/* BoardSidebar - 게시판 선택 사이드바 */}
+            <BoardSidebar onSelect={(cat) => window.dispatchEvent(new CustomEvent('selectBoard', { detail: cat }))} />
             {/* Search Button - 메인 페이지 돋보기 버튼 */}
             <Link href="/board">
               <Button size="icon" variant="ghost" className="rounded-full">

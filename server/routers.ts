@@ -88,6 +88,8 @@ import {
 
 // 카테고리 종류 정의
 const categoryEnum = z.enum(["동아리", "학회", "스터디"]);
+// 게시판 필터용 (인기 포함) — post.list 전용
+const categoryFilterEnum = z.enum(["동아리", "학회", "스터디", "인기"]);
 // 학년 종류 정의
 const gradeEnum = z.enum(["1", "2", "3", "4", "대학원"]);
 
@@ -592,7 +594,7 @@ export const appRouter = router({
     list: publicProcedure
       .input(
         z.object({
-          category: categoryEnum.optional(),
+          category: categoryFilterEnum.optional(),
           keyword: z.string().optional(),
           search: z.string().optional(),
           status: z.enum(["모집중", "마감"]).optional(),

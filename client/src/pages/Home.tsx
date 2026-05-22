@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { Button } from "@/components/ui/button";
@@ -15,12 +15,21 @@ const POPULAR_KEYWORDS = [
 export default function Home() {
   const { user, isAuthenticated } = useAuth();
 
-  const [selectedCategory, setSelectedCategory] = useState<"전체" | "동아리" | "학회" | "스터디">("전체");
+  const [selectedCategory, setSelectedCategory] = useState<"전체" | "동아리" | "학회" | "스터디" | "인기">("전체");
   const [selectedKeyword, setSelectedKeyword] = useState<string | undefined>(undefined);
   const [kwQuery, setKwQuery] = useState("");
 
+  useEffect(() => {
+    const handler = (e: Event) => {
+      setSelectedCategory((e as CustomEvent).detail);
+      setSelectedKeyword(undefined);
+    };
+    window.addEventListener('selectBoard', handler);
+    return () => window.removeEventListener('selectBoard', handler);
+  }, []);
+
   const { data: latestPosts } = trpc.post.list.useQuery({
-    category: selectedCategory === "전체" ? undefined : selectedCategory,
+    category: (selectedCategory === "전체" ? undefined : selectedCategory) as any,
     status: "모집중",
     limit: 12,
     sort: "latest",
@@ -120,12 +129,12 @@ export default function Home() {
       <section className="container pb-6">
         <div className="flex items-center justify-between gap-4">
           <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-hide flex-1">
-            {(["전체", "동아리", "학회", "스터디"] as const).map((cat) => (
+            {(["전체", "동아리", "학회", "스터디", "인기"] as const).map((cat) => (
               <button
                 key={cat}
                 onClick={() => {
                   setSelectedCategory(cat);
-                  setSelectedKeyword(undefined); // Reset keyword when changing category
+                  setSelectedKeyword(undefined);
                 }}
                 className={`whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold transition-colors ${
                   selectedCategory === cat
@@ -133,7 +142,7 @@ export default function Home() {
                     : "bg-muted text-muted-foreground hover:bg-secondary hover:text-secondary-foreground"
                 }`}
               >
-                {cat}
+                {cat === "인기" ? "🔥 인기" : cat}
               </button>
             ))}
           </div>
