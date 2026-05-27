@@ -37,6 +37,12 @@ import {
   calendarEvents,
   CalendarEvent,
   InsertCalendarEvent,
+  groups,
+  Group,
+  InsertGroup,
+  groupMembers,
+  GroupMember,
+  InsertGroupMember,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -1393,5 +1399,192 @@ export async function deleteCalendarEvent(id: number, userId: number) {
   await db.delete(calendarEvents).where(and(eq(calendarEvents.id, id), eq(calendarEvents.userId, userId)));
   return { success: true };
 }
+
+// ─── 그룹(Groups) 관련 함수 ───────────────────────────────────────────────────────
+
+// * 특정 사용자가 리더인 그룹 목록을 조회하는 함수
+export async function getGroupsByLeader(leaderId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(groups).where(eq(groups.leaderId, leaderId));
+}
+
+// * 고유 키를 기반으로 단건 그룹 정보를 조회하는 함수
+export async function getGroupByAccessKey(accessKey: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(groups).where(eq(groups.accessKey, accessKey)).limit(1);
+  return result[0];
+}
+
+// * 단건 그룹 ID 기반으로 정보 조회
+export async function getGroupById(groupId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(groups).where(eq(groups.id, groupId)).limit(1);
+  return result[0];
+}
+
+// * 그룹을 생성하는 함수 (관리자 전용)
+export async function createGroup(data: InsertGroup) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  const result = await db.insert(groups).values(data).returning();
+  return result[0];
+}
+
+// * 키를 입력하여 수동으로 그룹에 가입(참여)하는 함수
+export async function joinGroupWithKey(userId: number, accessKey: string) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+
+  // 1. 키에 해당하는 그룹 존재 확인
+  const group = await getGroupByAccessKey(accessKey);
+  if (!group) throw new Error("유효하지 않은 그룹 고유 키입니다.");
+
+  // 2. 이미 가입되어 있는지 확인
+  const existing = await db
+    .select()
+    .from(groupMembers)
+    .where(and(eq(groupMembers.userId, userId), eq(groupMembers.groupId, group.id)))
+    .limit(1);
+  if (existing.length > 0) return { success: true, alreadyJoined: true, group };
+
+  // 3. 신규 가입 처리
+  await db.insert(groupMembers).values({ userId, groupId: group.id });
+  return { success: true, alreadyJoined: false, group };
+}
+
+// * 특정 신청자를 동아리/스터디 합격 시 자동으로 그룹 멤버에 추가하는 함수
+export async function autoJoinGroupMember(userId: number, groupId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+
+  const existing = await db
+    .select()
+    .from(groupMembers)
+    .where(and(eq(groupMembers.userId, userId), eq(groupMembers.groupId, groupId)))
+    .limit(1);
+  if (existing.length > 0) return;
+
+  await db.insert(groupMembers).values({ userId, groupId });
+}
+
+// * 특정 그룹에 소속된 멤버 목록을 조회하는 함수 (리더용)
+export async function getGroupMembers(groupId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      membershipId: groupMembers.id,
+      joinedAt: groupMembers.joinedAt,
+      userId: users.id,
+      name: users.name,
+      realName: users.realName,
+      studentId: users.studentId,
+      avatarUrl: users.avatarUrl,
+    })
+    .from(groupMembers)
+    .innerJoin(users, eq(groupMembers.userId, users.id))
+    .where(eq(groupMembers.groupId, groupId))
+    .orderBy(desc(groupMembers.joinedAt));
+}
+
+// * 특정 사용자가 리더이거나 가입되어 속해있는 모든 그룹 ID 목록을 가져오는 함수
+export async function getUserGroupIds(userId: number): Promise<number[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  // 1. 내가 리더인 그룹
+  const ledGroups = await db.select({ id: groups.id }).from(groups).where(eq(groups.leaderId, userId));
+  // 2. 내가 가입한 그룹
+  const memberGroups = await db.select({ id: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, userId));
+
+  const set = new Set<number>([
+    ...ledGroups.map(g => g.id),
+    ...memberGroups.map(m => m.id),
+  ]);
+
+  return Array.from(set);
+}
+
+// * 특정 그룹의 스케줄 목록을 가져오는 함수 (모집글 연동용)
+export async function getGroupEvents(groupId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(calendarEvents)
+    .where(eq(calendarEvents.groupId, groupId))
+    .orderBy(calendarEvents.startDate);
+}
+
+// * 그룹 전용 일정을 생성하는 함수
+export async function createGroupCalendarEvent(data: InsertCalendarEvent) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  const result = await db.insert(calendarEvents).values(data).returning();
+  return result[0];
+}
+
+// * 그룹 전용 일정을 수정하는 함수
+export async function updateGroupCalendarEvent(id: number, groupId: number, data: Partial<InsertCalendarEvent>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  const result = await db
+    .update(calendarEvents)
+    .set({
+      ...data,
+    })
+    .where(and(eq(calendarEvents.id, id), eq(calendarEvents.groupId, groupId)))
+    .returning();
+  return result[0];
+}
+
+// * 그룹 전용 일정을 삭제하는 함수
+export async function deleteGroupCalendarEvent(id: number, groupId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  await db.delete(calendarEvents).where(and(eq(calendarEvents.id, id), eq(calendarEvents.groupId, groupId)));
+  return { success: true };
+}
+
+// * 사용자가 참여하고 있거나 리더인 그룹들의 모든 일정을 단일 조인 쿼리로 조회하는 함수
+export async function listUserGroupCalendarEvents(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+
+  const groupIds = await getUserGroupIds(userId);
+  if (groupIds.length === 0) return [];
+
+  return db
+    .select({
+      event: calendarEvents,
+      groupName: groups.name,
+    })
+    .from(calendarEvents)
+    .innerJoin(groups, eq(calendarEvents.groupId, groups.id))
+    .where(inArray(calendarEvents.groupId, groupIds))
+    .orderBy(calendarEvents.startDate);
+}
+
+// * 모든 그룹 목록을 조회하는 함수 (관리자용)
+export async function getAllGroups() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: groups.id,
+      name: groups.name,
+      leaderId: groups.leaderId,
+      leaderName: users.name,
+      accessKey: groups.accessKey,
+      createdAt: groups.createdAt,
+    })
+    .from(groups)
+    .innerJoin(users, eq(groups.leaderId, users.id))
+    .orderBy(desc(groups.createdAt));
+}
+
 
 

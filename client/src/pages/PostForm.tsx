@@ -58,6 +58,12 @@ export default function PostForm() {
   const [isUploading, setIsUploading] = useState(false);
   const [formSchema, setFormSchema] = useState<FormQuestion[]>([]);
   const [isTemplateApplied, setIsTemplateApplied] = useState(false);
+  const [groupId, setGroupId] = useState<number | null>(null);
+
+  // 내가 리더인 그룹 조회
+  const { data: myGroups = [] } = trpc.group.myGroups.useQuery(undefined, {
+    enabled: isAuthenticated,
+  });
 
   // [수정 모드] 데이터 조회
   const { data: existingPost } = trpc.post.get.useQuery(
@@ -76,6 +82,7 @@ export default function PostForm() {
       setCapacity(post.capacity);
       setMeetingType((post as any).meetingType ?? "미정");
       setImageUrl(post.imageUrl);
+      setGroupId((post as any).groupId || null); // 연동된 그룹 ID 로드
       if (post.deadline) {
         const d = new Date(post.deadline);
         // datetime-local format: YYYY-MM-DDTHH:mm
@@ -219,6 +226,7 @@ export default function PostForm() {
       keywords,
       imageUrl: imageUrl || undefined,
       formSchema,
+      groupId: groupId || undefined,
     };
 
     if (isEdit && postId) {
@@ -314,6 +322,31 @@ export default function PostForm() {
                 ))}
               </div>
             </div>
+
+            {/* 일정 연동 그룹 선택 (동아리, 학회, 스터디 카테고리에 해당하고, 리더인 그룹이 있을 때만 활성화) */}
+            {myGroups.length > 0 && (
+              <div className="space-y-2">
+                <Label htmlFor="group-select" className="font-bold">일정 연동할 그룹 (선택)</Label>
+                <div className="relative">
+                  <select
+                    id="group-select"
+                    value={groupId || ""}
+                    onChange={(e) => setGroupId(e.target.value ? parseInt(e.target.value) : null)}
+                    className="w-full h-12 px-4 rounded-xl border border-border bg-card text-foreground font-semibold text-sm appearance-none outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all"
+                  >
+                    <option value="">일정을 연동하지 않음</option>
+                    {myGroups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name} (키: {g.accessKey})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <p className="text-[11px] text-muted-foreground font-medium">
+                  그룹을 연동하면 지원자들이 모집 상세 페이지에서 일정을 확인할 수 있고, 최종 합격 시 멤버로 자동 가입되어 해당 스케줄이 본인 캘린더에 연동됩니다.
+                </p>
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label className="font-bold">진행 방식 *</Label>

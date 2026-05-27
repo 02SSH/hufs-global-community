@@ -205,6 +205,7 @@ export type InsertAuditLog = typeof auditLog.$inferInsert;
 export const posts = pgTable("posts", {
   id: serial("id").primaryKey(),
   authorId: integer("authorId").notNull(),
+  groupId: integer("groupId"), // 연동된 그룹 ID (동아리, 학회, 스터디용)
   category: varchar("category", { length: 50 })
     .$type<"동아리" | "학회" | "스터디">()
     .notNull(),
@@ -366,17 +367,46 @@ export type InsertBlock = typeof blocks.$inferInsert;
 export const calendarEvents = pgTable("calendar_events", {
   id: serial("id").primaryKey(),
   userId: integer("userId"), // null 이면 전체 공개 학사일정/공휴일, 값이 있으면 개인 일정
+  groupId: integer("groupId"), // 그룹 일정일 경우 그룹 ID 매핑
   title: varchar("title", { length: 200 }).notNull(),
   description: text("description"),
   startDate: timestamp("startDate").notNull(),
   endDate: timestamp("endDate").notNull(),
   category: varchar("category", { length: 50 })
-    .$type<"academic" | "personal" | "holiday">()
+    .$type<"academic" | "personal" | "holiday" | "group">()
     .notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
 export type CalendarEvent = typeof calendarEvents.$inferSelect;
 export type InsertCalendarEvent = typeof calendarEvents.$inferInsert;
+
+
+// ============================================================================
+// 그룹 마스터 (동아리, 스터디, 프로젝트 등)
+// ============================================================================
+export const groups = pgTable("groups", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  leaderId: integer("leaderId").notNull(), // 리더 사용자의 ID
+  accessKey: varchar("accessKey", { length: 64 }).notNull().unique(), // 그룹 전용 입장 고유 키
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type Group = typeof groups.$inferSelect;
+export type InsertGroup = typeof groups.$inferInsert;
+
+// ============================================================================
+// 그룹 멤버십 (그룹 가입 매핑)
+// ============================================================================
+export const groupMembers = pgTable("group_members", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull(),
+  groupId: integer("groupId").notNull(),
+  joinedAt: timestamp("joinedAt").defaultNow().notNull(),
+});
+
+export type GroupMember = typeof groupMembers.$inferSelect;
+export type InsertGroupMember = typeof groupMembers.$inferInsert;
 
 

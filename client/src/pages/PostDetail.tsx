@@ -48,6 +48,21 @@ import {
 } from "lucide-react";
 import { Link } from "wouter";
 
+const formatDateRange = (startStr: string | Date, endStr: string | Date) => {
+  const start = new Date(startStr);
+  const end = new Date(endStr);
+  const days = ["일", "월", "화", "수", "목", "금", "토"];
+  
+  const startFormat = `${start.getMonth() + 1}월 ${start.getDate()}일 (${days[start.getDay()]}) ${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
+  
+  const isSameDay = start.toDateString() === end.toDateString();
+  const endFormat = isSameDay 
+    ? `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`
+    : `${end.getMonth() + 1}월 ${end.getDate()}일 (${days[end.getDay()]}) ${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
+    
+  return `${startFormat} ~ ${endFormat}`;
+};
+
 export default function PostDetail() {
   const { id } = useParams<{ id: string }>();
   const postId = parseInt(id ?? "0");
@@ -67,6 +82,12 @@ export default function PostDetail() {
 
   // Queries
   const { data, isLoading, error } = trpc.post.get.useQuery({ id: postId }, { enabled: !!postId });
+  
+  // 연동된 그룹 일정 조회
+  const { data: groupEvents = [] } = trpc.group.listEvents.useQuery(
+    { groupId: data?.post?.groupId as number },
+    { enabled: !!data?.post?.groupId }
+  );
   
   // 조회수 증가 (마운트 시 1회 호출)
   const incrementViewMutation = trpc.post.incrementView.useMutation();
@@ -327,6 +348,59 @@ export default function PostDetail() {
                   {post.content}
                 </div>
               </div>
+
+              {/* 연동된 그룹의 일정 표시 */}
+              {post.groupId && (
+                <div className="mt-8 pt-8 border-t border-border/60">
+                  <div className="bg-gradient-to-r from-emerald-500/5 to-teal-500/5 rounded-3xl p-6 border border-emerald-500/10 shadow-sm">
+                    <div className="flex items-center justify-between mb-4">
+                      <div className="flex items-center gap-2">
+                        <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600">
+                          <Calendar className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h3 className="font-black text-lg text-foreground font-sans">활동 예정 스케줄</h3>
+                          <p className="text-xs text-muted-foreground font-medium">본 그룹의 리더가 일괄 등록한 활동 계획입니다.</p>
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 text-[10px] font-extrabold font-mono tracking-wider uppercase border border-emerald-500/20 shadow-sm animate-pulse">
+                        LIVE SYNCED
+                      </span>
+                    </div>
+
+                    {groupEvents.length === 0 ? (
+                      <div className="text-center py-8 text-muted-foreground text-sm font-medium bg-card/50 rounded-2xl border border-dashed">
+                        등록된 활동 일정이 없습니다.
+                      </div>
+                    ) : (
+                      <div className="space-y-3 mt-4">
+                        {groupEvents.map((evt) => (
+                          <div 
+                            key={evt.id} 
+                            className="bg-card hover:bg-card/80 transition-all border border-border/80 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-sm hover:shadow-md hover:scale-[1.005]"
+                          >
+                            <div className="space-y-1">
+                              <h4 className="font-bold text-foreground text-base font-sans">{evt.title}</h4>
+                              {evt.description && (
+                                <p className="text-xs text-muted-foreground whitespace-pre-wrap leading-relaxed font-medium">
+                                  {evt.description}
+                                </p>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-muted/60 text-muted-foreground text-xs font-semibold whitespace-nowrap self-start md:self-auto border border-border/40">
+                              <Clock className="w-3.5 h-3.5 text-primary/70" />
+                              <span>{formatDateRange(evt.startDate, evt.endDate)}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <p className="text-[11px] text-muted-foreground/80 font-semibold mt-4 text-center">
+                      💡 최종 합격 시 본 일정이 본인의 &apos;마이 캘린더&apos;로 자동 연동됩니다.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* 수정/삭제 버튼 */}
               {canManage && (

@@ -22,6 +22,9 @@ import {
   CalendarCheck,
   Tag,
   CheckCircle,
+  Key,
+  Users,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -42,11 +45,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { motion, AnimatePresence } from "framer-motion";
 
-type CalendarCategory = "academic" | "personal" | "holiday" | "recruitment";
+type CalendarCategory = "academic" | "personal" | "holiday" | "recruitment" | "group";
 
 interface CalendarEvent {
   id: string;
   dbId?: number;
+  groupId?: number;
   title: string;
   description: string | null;
   startDate: string | Date;
@@ -83,6 +87,12 @@ const CATEGORY_CONFIG: Record<
     badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-900/60",
     textClass: "text-indigo-700 dark:text-indigo-300",
   },
+  group: {
+    label: "그룹 일정",
+    dotClass: "bg-emerald-400 shadow-emerald-400/50",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-350 dark:border-emerald-900/60",
+    textClass: "text-emerald-700 dark:text-emerald-350",
+  },
 };
 
 export default function CalendarPage() {
@@ -109,6 +119,11 @@ export default function CalendarPage() {
   const [editStartDate, setEditStartDate] = useState("");
   const [editEndDate, setEditEndDate] = useState("");
   const [isEditing, setIsEditing] = useState(false);
+
+  // 그룹 일정 관련 추가 상태
+  const [newCategory, setNewCategory] = useState<"personal" | "group">("personal");
+  const [newGroupId, setNewGroupId] = useState<number | null>(null);
+  const [accessKey, setAccessKey] = useState("");
 
   // tRPC 쿼리 및 뮤테이션
   const { data: events = [], isLoading, refetch } = trpc.calendar.list.useQuery(undefined, {
@@ -149,6 +164,65 @@ export default function CalendarPage() {
     },
     onError: (err) => {
       toast.error(err.message || "일정 삭제 중 오류가 발생했습니다.");
+    },
+  });
+
+  // 그룹 가입 뮤테이션
+  const joinGroupMutation = trpc.group.join.useMutation({
+    onSuccess: (res) => {
+      if (res.alreadyJoined) {
+        toast.info(`이미 연동되어 있는 그룹입니다: ${res.group.name}`);
+      } else {
+        toast.success(`그룹 '${res.group.name}'의 일정이 성공적으로 연동되었습니다!`);
+      }
+      setAccessKey("");
+      refetch();
+    },
+    onError: (err) => {
+      toast.error(err.message || "연동에 실패했습니다. 키를 확인해주세요.");
+    },
+  });
+
+  // 내가 리더인 그룹 조회
+  const { data: myGroups = [] } = trpc.group.myGroups.useQuery(undefined, {
+    enabled: isAuthenticated,
+  });
+
+  // 그룹 일정 생성 뮤테이션
+  const createGroupEventMutation = trpc.group.createEvent.useMutation({
+    onSuccess: () => {
+      toast.success("그룹 일정이 등록되었습니다.");
+      setIsAddOpen(false);
+      resetForm();
+      refetch();
+    },
+    onError: (err) => {
+      toast.error(err.message || "그룹 일정 등록 중 오류가 발생했습니다.");
+    },
+  });
+
+  // 그룹 일정 수정 뮤테이션
+  const updateGroupEventMutation = trpc.group.updateEvent.useMutation({
+    onSuccess: () => {
+      toast.success("그룹 일정이 수정되었습니다.");
+      setIsEditing(false);
+      setIsDetailOpen(false);
+      refetch();
+    },
+    onError: (err) => {
+      toast.error(err.message || "그룹 일정 수정 중 오류가 발생했습니다.");
+    },
+  });
+
+  // 그룹 일정 삭제 뮤테이션
+  const deleteGroupEventMutation = trpc.group.deleteEvent.useMutation({
+    onSuccess: () => {
+      toast.success("그룹 일정이 삭제되었습니다.");
+      setIsDetailOpen(false);
+      refetch();
+    },
+    onError: (err) => {
+      toast.error(err.message || "그룹 일정 삭제 중 오류가 발생했습니다.");
     },
   });
 
@@ -204,34 +278,69 @@ export default function CalendarPage() {
       toast.error("일정 제목을 입력해주세요.");
       return;
     }
-    createMutation.mutate({
-      title: newTitle,
-      description: newDescription || undefined,
-      startDate: newStartDate,
-      endDate: newEndDate,
-    });
+    
+    if (newCategory === "group") {
+      if (!newGroupId) {
+        toast.error("일정을 등록할 그룹을 선택해주세요.");
+        return;
+      }
+      createGroupEventMutation.mutate({
+        groupId: newGroupId,
+        title: newTitle,
+        description: newDescription || undefined,
+        startDate: newStartDate,
+        endDate: newEndDate,
+      });
+    } else {
+      createMutation.mutate({
+        title: newTitle,
+        description: newDescription || undefined,
+        startDate: newStartDate,
+        endDate: newEndDate,
+      });
+    }
   };
 
   const handleUpdateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedEvent || !selectedEvent.dbId) return;
     if (!editTitle.trim()) {
-      toast.error("일정 제목을 입력해주세요.");
+      toast.error("일정 일정 제목을 입력해주세요.");
       return;
     }
-    updateMutation.mutate({
-      id: selectedEvent.dbId,
-      title: editTitle,
-      description: editDescription || undefined,
-      startDate: editStartDate,
-      endDate: editEndDate,
-    });
+    if (selectedEvent.category === "group") {
+      if (!selectedEvent.groupId) return;
+      updateGroupEventMutation.mutate({
+        id: selectedEvent.dbId,
+        groupId: selectedEvent.groupId,
+        title: editTitle,
+        description: editDescription || undefined,
+        startDate: editStartDate,
+        endDate: editEndDate,
+      });
+    } else {
+      updateMutation.mutate({
+        id: selectedEvent.dbId,
+        title: editTitle,
+        description: editDescription || undefined,
+        startDate: editStartDate,
+        endDate: editEndDate,
+      });
+    }
   };
 
   const handleDeleteClick = () => {
     if (!selectedEvent || !selectedEvent.dbId) return;
     if (confirm("정말로 이 일정을 삭제하시겠습니까?")) {
-      deleteMutation.mutate({ id: selectedEvent.dbId });
+      if (selectedEvent.category === "group") {
+        if (!selectedEvent.groupId) return;
+        deleteGroupEventMutation.mutate({
+          id: selectedEvent.dbId,
+          groupId: selectedEvent.groupId,
+        });
+      } else {
+        deleteMutation.mutate({ id: selectedEvent.dbId });
+      }
     }
   };
 
@@ -677,6 +786,7 @@ export default function CalendarPage() {
                   { value: "academic", label: "학사" },
                   { value: "recruitment", label: "모집마감" },
                   { value: "personal", label: "개인" },
+                  { value: "group", label: "그룹" },
                   { value: "holiday", label: "공휴일" },
                 ].map((item) => (
                   <button
@@ -764,6 +874,74 @@ export default function CalendarPage() {
                 )}
               </div>
             </div>
+
+            {/* 3. 동아리 및 스터디 일정 연동 카드 */}
+            <div className="bg-card/65 backdrop-blur-md rounded-3xl border border-border p-6 shadow-md mt-6">
+              <h2 className="text-md font-black text-foreground flex items-center gap-2 mb-3 border-b border-border/40 pb-2">
+                <Key className="w-4.5 h-4.5 text-emerald-500" />
+                동아리 / 스터디 일정 연동
+              </h2>
+              <p className="text-xs text-muted-foreground leading-relaxed font-semibold mb-4">
+                지급받은 고유 키(Access Key)를 등록하면, 해당 단체의 활동 일정이 본인의 캘린더에 자동으로 동기화됩니다.
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!accessKey.trim()) {
+                    toast.error("고유 키를 입력해주세요.");
+                    return;
+                  }
+                  joinGroupMutation.mutate({ accessKey });
+                }}
+                className="space-y-3"
+              >
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="예: HUD-XXXX-XXXX"
+                    value={accessKey}
+                    onChange={(e) => setAccessKey(e.target.value)}
+                    className="rounded-xl h-10 text-xs font-mono font-bold tracking-wider uppercase bg-card"
+                  />
+                  <Button
+                    type="submit"
+                    className="h-10 px-4 rounded-xl font-bold bg-emerald-500 hover:bg-emerald-600 text-white font-sans text-xs flex items-center gap-1 shrink-0"
+                    disabled={joinGroupMutation.isPending}
+                  >
+                    {joinGroupMutation.isPending ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      "연동"
+                    )}
+                  </Button>
+                </div>
+              </form>
+
+              {/* 내가 리더인 그룹 목록 표시 (리더인 경우에만 렌더링) */}
+              {myGroups.length > 0 && (
+                <div className="mt-5 pt-4 border-t border-border/40 space-y-2">
+                  <h3 className="text-xs font-black text-foreground flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-primary" />
+                    내가 스케줄을 관리하는 그룹
+                  </h3>
+                  <div className="space-y-1.5 max-h-[120px] overflow-y-auto pr-1">
+                    {myGroups.map((g) => (
+                      <div 
+                        key={g.id} 
+                        className="flex items-center justify-between p-2 rounded-lg bg-muted/40 border border-border/50 text-[11px]"
+                      >
+                        <span className="font-bold text-foreground truncate max-w-[120px]">{g.name}</span>
+                        <code className="font-mono text-[9px] bg-primary/10 text-primary px-1.5 py-0.5 rounded font-bold border border-primary/20">
+                          {g.accessKey}
+                        </code>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-muted-foreground/80 font-medium">
+                    * 리더는 새 일정을 추가할 때 해당 그룹을 선택하여 스케줄을 대량 관리할 수 있습니다.
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -773,14 +951,73 @@ export default function CalendarPage() {
             <DialogHeader>
               <DialogTitle className="text-lg font-black flex items-center gap-2 text-foreground">
                 <Plus className="w-5 h-5 text-primary" />
-                개인 일정 등록
+                {newCategory === "group" ? "그룹 일정 등록" : "개인 일정 등록"}
               </DialogTitle>
               <DialogDescription className="text-xs font-semibold text-muted-foreground">
-                선택한 날짜에 표시될 나만의 일정을 생성합니다.
+                {newCategory === "group" 
+                  ? "선택한 그룹의 모든 멤버에게 실시간 연동되어 표시되는 일정을 생성합니다."
+                  : "선택한 날짜에 표시될 나만의 일정을 생성합니다."}
               </DialogDescription>
             </DialogHeader>
 
             <form onSubmit={handleAddSubmit} className="space-y-4 py-2">
+              {myGroups.length > 0 && (
+                <div className="space-y-1.5 bg-muted/40 p-3 rounded-xl border border-border/60">
+                  <label className="text-xs font-black text-foreground">일정 유형 선택</label>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewCategory("personal");
+                        setNewGroupId(null);
+                      }}
+                      className={cn(
+                        "flex-1 text-xs py-2 rounded-lg font-bold border transition-all cursor-pointer",
+                        newCategory === "personal"
+                          ? "bg-primary border-primary text-primary-foreground shadow-sm"
+                          : "bg-card border-border text-muted-foreground hover:bg-muted/50"
+                      )}
+                    >
+                      개인 일정
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewCategory("group");
+                        if (myGroups.length > 0 && !newGroupId) {
+                          setNewGroupId(myGroups[0].id);
+                        }
+                      }}
+                      className={cn(
+                        "flex-1 text-xs py-2 rounded-lg font-bold border transition-all cursor-pointer",
+                        newCategory === "group"
+                          ? "bg-emerald-500 border-emerald-500 text-white shadow-sm"
+                          : "bg-card border-border text-muted-foreground hover:bg-muted/50"
+                      )}
+                    >
+                      그룹 일정
+                    </button>
+                  </div>
+
+                  {newCategory === "group" && (
+                    <div className="mt-2 space-y-1">
+                      <label className="text-[10px] font-bold text-muted-foreground">대상 그룹 선택</label>
+                      <select
+                        value={newGroupId || ""}
+                        onChange={(e) => setNewGroupId(Number(e.target.value))}
+                        className="w-full h-9 px-2 rounded-lg border border-input bg-card text-foreground font-semibold text-xs outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all"
+                      >
+                        {myGroups.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-foreground">일정 제목 *</label>
                 <Input
@@ -835,10 +1072,10 @@ export default function CalendarPage() {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={createMutation.isPending}
+                  disabled={createMutation.isPending || createGroupEventMutation.isPending}
                   className="rounded-xl font-bold cursor-pointer bg-primary text-primary-foreground"
                 >
-                  {createMutation.isPending ? "등록 중..." : "등록하기"}
+                  {createMutation.isPending || createGroupEventMutation.isPending ? "등록 중..." : "등록하기"}
                 </Button>
               </DialogFooter>
             </form>
@@ -893,14 +1130,14 @@ export default function CalendarPage() {
                       </div>
 
                       <DialogFooter className="pt-4 flex justify-between gap-2 border-t border-border/40 mt-6">
-                        {selectedEvent.category === "personal" ? (
+                        {selectedEvent.category === "personal" || (selectedEvent.category === "group" && (myGroups.some((g) => g.id === selectedEvent.groupId) || user?.role === "admin")) ? (
                           <>
                             <div className="flex gap-2">
                               <Button
                                 type="button"
                                 variant="destructive"
                                 onClick={handleDeleteClick}
-                                disabled={deleteMutation.isPending}
+                                disabled={deleteMutation.isPending || deleteGroupEventMutation.isPending}
                                 className="rounded-xl font-bold cursor-pointer gap-2"
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -943,8 +1180,10 @@ export default function CalendarPage() {
                           <Edit className="w-5 h-5 text-primary" />
                           일정 수정
                         </DialogTitle>
-                        <DialogDescription className="text-xs font-semibold text-muted-foreground">
-                          해당 개인 일정을 변경합니다.
+                        <DialogDescription className="text-xs font-semibold text-muted-foreground font-sans">
+                          {selectedEvent.category === "group"
+                            ? "해당 그룹 일정을 변경합니다. 그룹 멤버 전원에게 실시간 반영됩니다."
+                            : "해당 개인 일정을 변경합니다."}
                         </DialogDescription>
                       </DialogHeader>
 
@@ -1000,12 +1239,12 @@ export default function CalendarPage() {
                         >
                           이전으로
                         </Button>
-                        <Button
+                         <Button
                           type="submit"
-                          disabled={updateMutation.isPending}
+                          disabled={updateMutation.isPending || updateGroupEventMutation.isPending}
                           className="rounded-xl font-bold cursor-pointer bg-primary text-primary-foreground"
                         >
-                          {updateMutation.isPending ? "저장 중..." : "저장하기"}
+                          {updateMutation.isPending || updateGroupEventMutation.isPending ? "저장 중..." : "저장하기"}
                         </Button>
                       </DialogFooter>
                     </form>

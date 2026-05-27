@@ -10,10 +10,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useLocation } from "wouter";
-import { Loader2, Trash2, ShieldAlert, CheckCircle, Ban } from "lucide-react";
+import { Loader2, Trash2, ShieldAlert, CheckCircle, Ban, Key, Users, Calendar, Plus } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,9 +31,10 @@ export default function Admin() {
   const { user, isAuthenticated } = useAuth();
   const [, navigate] = useLocation();
   const utils = trpc.useUtils();
-
   const [deleteUserId, setDeleteUserId] = useState<number | null>(null);
-  const [activeTab, setActiveTab] = useState<"users" | "reports">("users");
+  const [activeTab, setActiveTab] = useState<"users" | "reports" | "groups">("users");
+  const [newGroupName, setNewGroupName] = useState("");
+  const [newGroupLeaderId, setNewGroupLeaderId] = useState<number>(0);
 
   // Redirect if not admin
   if (isAuthenticated && user?.role !== "admin") {
@@ -40,11 +43,15 @@ export default function Admin() {
   }
 
   const { data: users, isLoading } = trpc.admin.listUsers.useQuery(undefined, {
-    enabled: isAuthenticated && user?.role === "admin" && activeTab === "users",
+    enabled: isAuthenticated && user?.role === "admin" && (activeTab === "users" || activeTab === "groups"),
   });
 
   const { data: reports, isLoading: reportsLoading } = trpc.admin.listReports.useQuery(undefined, {
     enabled: isAuthenticated && user?.role === "admin" && activeTab === "reports",
+  });
+
+  const { data: groupsData, isLoading: groupsLoading } = trpc.group.listAll.useQuery(undefined, {
+    enabled: isAuthenticated && user?.role === "admin" && activeTab === "groups",
   });
 
   const deleteMutation = trpc.admin.deleteUser.useMutation({
@@ -75,33 +82,52 @@ export default function Admin() {
     onError: (err) => toast.error(err.message),
   });
 
+  const createGroupMutation = trpc.group.create.useMutation({
+    onSuccess: () => {
+      toast.success("그룹이 개설되었고 고유 키가 발급되었습니다!");
+      setNewGroupName("");
+      setNewGroupLeaderId(0);
+      utils.group.listAll.invalidate();
+    },
+    onError: (err) => {
+      toast.error(err.message || "그룹 생성에 실패했습니다.");
+    },
+  });
   return (
     <Layout>
       <div className="container py-8 max-w-5xl mx-auto">
         <h1 className="text-3xl font-black mb-8 text-foreground">관리자 대시보드</h1>
-
         <div className="flex gap-4 mb-6">
           <Button
             variant={activeTab === "users" ? "default" : "outline"}
             onClick={() => setActiveTab("users")}
-            className="rounded-xl font-bold"
+            className="rounded-xl font-bold font-sans transition-all hover:scale-[1.02]"
           >
+            <Users className="w-4 h-4 mr-2" />
             가입 회원 관리
           </Button>
           <Button
             variant={activeTab === "reports" ? "default" : "outline"}
             onClick={() => setActiveTab("reports")}
-            className="rounded-xl font-bold"
+            className="rounded-xl font-bold font-sans transition-all hover:scale-[1.02]"
           >
+            <ShieldAlert className="w-4 h-4 mr-2" />
             신고 내역 관리
+          </Button>
+          <Button
+            variant={activeTab === "groups" ? "default" : "outline"}
+            onClick={() => setActiveTab("groups")}
+            className="rounded-xl font-bold font-sans transition-all hover:scale-[1.02]"
+          >
+            <Key className="w-4 h-4 mr-2" />
+            그룹 및 고유 키 관리
           </Button>
         </div>
 
         <div className="bg-card rounded-2xl border border-border p-6 shadow-sm">
-          <h2 className="text-xl font-bold mb-4">
-            {activeTab === "users" ? "가입 회원 관리" : "신고 내역 관리"}
+          <h2 className="text-xl font-bold mb-6 font-sans">
+            {activeTab === "users" ? "가입 회원 관리" : activeTab === "reports" ? "신고 내역 관리" : "그룹 및 고유 키 관리"}
           </h2>
-
           {activeTab === "users" && (
             isLoading ? (
             <div className="flex justify-center py-12">
@@ -263,6 +289,133 @@ export default function Admin() {
                 </Table>
               </div>
             )
+          )}
+
+          {activeTab === "groups" && (
+            <div className="space-y-8">
+              {/* 그룹 생성 폼 */}
+              <div className="bg-muted/40 rounded-xl p-5 border border-border/60">
+                <h3 className="text-lg font-bold mb-4 flex items-center">
+                  <Plus className="w-5 h-5 mr-2 text-primary" />
+                  새로운 그룹 개설 및 고유 키 발급
+                </h3>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!newGroupName.trim()) {
+                      toast.error("그룹명을 입력해주세요.");
+                      return;
+                    }
+                    if (!newGroupLeaderId) {
+                      toast.error("그룹 리더를 지정해주세요.");
+                      return;
+                    }
+                    createGroupMutation.mutate({
+                      name: newGroupName,
+                      leaderId: newGroupLeaderId,
+                    });
+                  }}
+                  className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end"
+                >
+                  <div className="space-y-2">
+                    <Label htmlFor="group-name-input" className="font-bold">그룹명 (동아리/스터디/프로젝트명)</Label>
+                    <Input
+                      id="group-name-input"
+                      placeholder="예: HUD 컴퓨터학회"
+                      value={newGroupName}
+                      onChange={(e) => setNewGroupName(e.target.value)}
+                      className="rounded-xl h-11"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="group-leader-select" className="font-bold">그룹 리더 지정</Label>
+                    <select
+                      id="group-leader-select"
+                      value={newGroupLeaderId || ""}
+                      onChange={(e) => setNewGroupLeaderId(Number(e.target.value))}
+                      className="w-full h-11 px-3 rounded-xl border border-input bg-card text-foreground font-semibold text-sm outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all"
+                    >
+                      <option value="">리더를 지정하세요</option>
+                      {users?.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} ({u.email || "이메일 없음"}) [ID: {u.id}]
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <Button
+                    type="submit"
+                    className="h-11 rounded-xl font-bold bg-primary hover:bg-primary/90 text-primary-foreground font-sans transition-all flex items-center justify-center"
+                    disabled={createGroupMutation.isPending}
+                  >
+                    {createGroupMutation.isPending ? (
+                      <Loader2 className="w-5 h-5 animate-spin mr-2" />
+                    ) : (
+                      <Key className="w-4 h-4 mr-2" />
+                    )}
+                    그룹 생성 및 키 발급
+                  </Button>
+                </form>
+              </div>
+
+              {/* 그룹 목록 조회 */}
+              {groupsLoading ? (
+                <div className="flex justify-center py-12">
+                  <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                </div>
+              ) : !groupsData || groupsData.length === 0 ? (
+                <div className="text-center py-12 text-muted-foreground bg-muted/20 rounded-xl border border-dashed">
+                  등록된 그룹이 없습니다. 새로운 그룹을 개설해보세요.
+                </div>
+              ) : (
+                <div className="overflow-x-auto border border-border/80 rounded-xl bg-card">
+                  <Table>
+                    <TableHeader className="bg-muted/30">
+                      <TableRow>
+                        <TableHead className="font-bold">ID</TableHead>
+                        <TableHead className="font-bold">그룹명</TableHead>
+                        <TableHead className="font-bold">리더 (ID)</TableHead>
+                        <TableHead className="font-bold">발급 고유 키 (Access Key)</TableHead>
+                        <TableHead className="font-bold">생성 일시</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {groupsData.map((g) => (
+                        <TableRow key={g.id} className="hover:bg-muted/10">
+                          <TableCell className="font-medium text-muted-foreground">{g.id}</TableCell>
+                          <TableCell className="font-bold text-foreground">{g.name}</TableCell>
+                          <TableCell>
+                            <span className="font-semibold text-sm">{g.leaderName}</span>
+                            <span className="text-[11px] text-muted-foreground block">ID: {g.leaderId}</span>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <code className="px-3 py-1.5 rounded-lg bg-primary/10 text-primary font-mono font-bold text-xs border border-primary/20">
+                                {g.accessKey}
+                              </code>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs text-muted-foreground hover:text-primary rounded-lg transition-all"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(g.accessKey);
+                                  toast.success("고유 키가 클립보드에 복사되었습니다!");
+                                }}
+                              >
+                                복사
+                              </Button>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground font-medium">
+                            {new Date(g.createdAt).toLocaleDateString()}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
