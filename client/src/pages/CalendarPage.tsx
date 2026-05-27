@@ -902,7 +902,7 @@ export default function CalendarPage() {
               >
                 <div className="flex gap-2">
                   <Input
-                    placeholder="예: HUDD12345678"
+                    placeholder="예: XXXX-XXXX-XXXX"
                     value={accessKey}
                     onChange={(e) => setAccessKey(e.target.value)}
                     className="rounded-xl h-10 text-xs font-mono font-bold tracking-wider uppercase bg-card"
