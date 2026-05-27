@@ -1200,9 +1200,12 @@ export const appRouter = router({
     create: adminProcedure
       .input(z.object({ name: z.string().min(1, "그룹명을 입력해주세요.").max(100), leaderId: z.number() }))
       .mutation(async ({ input }) => {
-        // 난수 고유 키 생성 (예: HUD-XXXX-XXXX 형식)
-        const rand = () => Math.random().toString(36).substring(2, 6).toUpperCase();
-        const accessKey = `${input.name.substring(0, 4).toUpperCase()}-${rand()}-${rand()}`;
+        // 숫자 + 영문 대문자로만 구성된 12자리 고유 키 생성
+        const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        let accessKey = "";
+        for (let i = 0; i < 12; i++) {
+          accessKey += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
         return createGroup({
           name: input.name,
           leaderId: input.leaderId,

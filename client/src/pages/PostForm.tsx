@@ -337,7 +337,7 @@ export default function PostForm() {
                     <option value="">일정을 연동하지 않음</option>
                     {myGroups.map((g) => (
                       <option key={g.id} value={g.id}>
-                        {g.name} (키: {g.accessKey})
+                        {g.name}
                       </option>
                     ))}
                   </select>

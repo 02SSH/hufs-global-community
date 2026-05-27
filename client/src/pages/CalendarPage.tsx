@@ -469,6 +469,7 @@ export default function CalendarPage() {
       holiday: "bg-red-50 text-red-750 border-red-150 dark:bg-red-950/30 dark:text-red-300 dark:border-red-900/50",
       recruitment: "bg-rose-50 text-rose-750 border-rose-150 dark:bg-rose-950/30 dark:text-rose-300 dark:border-rose-900/50",
       personal: "bg-indigo-50 text-indigo-750 border-indigo-150 dark:bg-indigo-950/30 dark:text-indigo-300 dark:border-indigo-900/50",
+      group: "bg-emerald-50 text-emerald-750 border-emerald-150 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-900/50",
     };
 
     const { eventToLane, lanes } = getWeekEventLanes(day.date);
@@ -706,6 +707,10 @@ export default function CalendarPage() {
                 <span className="w-3 h-3 rounded-full bg-indigo-400" />
                 <span>개인 일정</span>
               </div>
+              <div className="flex items-center gap-2">
+                <span className="w-3 h-3 rounded-full bg-emerald-400" />
+                <span>그룹 일정</span>
+              </div>
             </div>
           </div>
 
@@ -929,10 +934,18 @@ export default function CalendarPage() {
                         key={g.id} 
                         className="flex items-center justify-between p-2 rounded-lg bg-muted/40 border border-border/50 text-[11px]"
                       >
-                        <span className="font-bold text-foreground truncate max-w-[120px]">{g.name}</span>
-                        <code className="font-mono text-[9px] bg-primary/10 text-primary px-1.5 py-0.5 rounded font-bold border border-primary/20">
-                          {g.accessKey}
-                        </code>
+                        <span className="font-bold text-foreground truncate max-w-[110px]">{g.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(g.accessKey);
+                            toast.success(`'${g.name}' 그룹 키가 복사되었습니다!`);
+                          }}
+                          title="클릭하여 고유 키 복사"
+                          className="font-mono text-[9.5px] bg-slate-200 text-slate-900 dark:bg-slate-800 dark:text-slate-100 hover:bg-emerald-500 hover:text-white px-2 py-0.5 rounded font-black border border-slate-300 dark:border-slate-700 transition-all cursor-pointer shadow-xs active:scale-95"
+                        >
+                          {g.accessKey} (복사)
+                        </button>
                       </div>
                     ))}
                   </div>
