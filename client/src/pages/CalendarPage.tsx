@@ -469,7 +469,7 @@ export default function CalendarPage() {
       holiday: "bg-red-50 text-red-750 border-red-150 dark:bg-red-950/30 dark:text-red-300 dark:border-red-900/50",
       recruitment: "bg-rose-50 text-rose-750 border-rose-150 dark:bg-rose-950/30 dark:text-rose-300 dark:border-rose-900/50",
       personal: "bg-indigo-50 text-indigo-750 border-indigo-150 dark:bg-indigo-950/30 dark:text-indigo-300 dark:border-indigo-900/50",
-      group: "bg-emerald-50 text-emerald-750 border-emerald-150 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-900/50",
+      group: "bg-emerald-50 text-slate-950 font-bold border-emerald-150 dark:bg-emerald-950/30 dark:text-emerald-50 dark:border-emerald-900/50",
     };
 
     const { eventToLane, lanes } = getWeekEventLanes(day.date);
@@ -902,7 +902,7 @@ export default function CalendarPage() {
               >
                 <div className="flex gap-2">
                   <Input
-                    placeholder="예: HUD-XXXX-XXXX"
+                    placeholder="예: HUDD12345678"
                     value={accessKey}
                     onChange={(e) => setAccessKey(e.target.value)}
                     className="rounded-xl h-10 text-xs font-mono font-bold tracking-wider uppercase bg-card"

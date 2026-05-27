@@ -426,14 +426,14 @@ export default function Admin() {
                               size="sm"
                               className="text-destructive border-destructive/30 hover:bg-destructive/10 transition-all cursor-pointer font-bold"
                               onClick={() => {
-                                if (confirm(`정말로 '${g.name}' 그룹을 삭제하고 발급된 고유 키를 회수하시겠습니까?\n이 작업은 되돌릴 수 없으며, 모든 멤버 연동 및 그룹 일정이 삭제됩니다.`)) {
+                                if (confirm(`정말로 '${g.name}' 그룹을 삭제하시겠습니까?\n이 작업은 되돌릴 수 없으며, 모든 멤버 연동 및 그룹 일정이 삭제됩니다.`)) {
                                   deleteGroupMutation.mutate({ id: g.id });
                                 }
                               }}
                               disabled={deleteGroupMutation.isPending}
                             >
                               <Trash2 className="w-4 h-4 mr-1" />
-                              회수/삭제
+                              삭제
                             </Button>
                           </TableCell>
                         </TableRow>
