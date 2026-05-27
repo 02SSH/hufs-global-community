@@ -389,17 +389,25 @@ export default function CalendarPage() {
           const continuesNext = !isSaturday && eventEnd > endOfDay(day.date);
           const continuesPrev = !isSunday && eventStart < startOfDay(day.date);
 
-          // 이번 주 내 세그먼트 컬럼 범위 계산 (0=일, 6=토)
-          const wkStart = startOfWeek(day.date, { weekStartsOn: 0 });
-          const wkEnd = endOfWeek(day.date, { weekStartsOn: 0 });
-          const segStartCol = eventStart <= wkStart ? 0 : eventStart.getDay();
-          const segEndCol = eventEnd >= wkEnd ? 6 : eventEnd.getDay();
-          const currentCol = day.date.getDay();
-          const segLen = segEndCol - segStartCol + 1;
-          const midCol = segStartCol + Math.floor(segLen / 2);
+          // 캘린더 전체 표시 범위와 이벤트 기간의 교집합을 구해, 교집합의 정중앙 날짜에 딱 1번만 텍스트 노출
+          const targetMonth = day.date.getMonth();
+          const targetYear = day.date.getFullYear();
+          const firstDayOfMonth = new Date(targetYear, targetMonth, 1);
+          const lastDayOfMonth = new Date(targetYear, targetMonth + 1, 0);
+          
+          const viewStart = startOfDay(startOfWeek(firstDayOfMonth, { weekStartsOn: 0 }));
+          const viewEnd = endOfDay(endOfWeek(lastDayOfMonth, { weekStartsOn: 0 }));
 
-          // 세그먼트 정중앙 날짜에만 텍스트 노출
-          const shouldShowText = currentCol === midCol;
+          const visibleStart = new Date(Math.max(eventStart.getTime(), viewStart.getTime()));
+          const visibleEnd = new Date(Math.min(eventEnd.getTime(), viewEnd.getTime()));
+
+          const diffTime = visibleEnd.getTime() - visibleStart.getTime();
+          const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+          const midDayOffset = Math.floor(diffDays / 2);
+          const textDate = startOfDay(new Date(visibleStart.getTime() + midDayOffset * 24 * 60 * 60 * 1000));
+
+          // 교집합 내 정중앙 날짜에만 텍스트 노출
+          const shouldShowText = isSameDay(day.date, textDate);
 
           renderedLanes.push(
             <div
@@ -552,13 +560,18 @@ export default function CalendarPage() {
                 locale={ko}
                 className="w-full max-w-full p-0 flex flex-col justify-center border-0 gap-4"
                 classNames={{
-                  months: "w-full",
-                  month: "w-full gap-4",
-                  table: "w-full border-collapse mt-2",
-                  weekdays: "flex w-full mb-1 border-b border-border/40 pb-2",
-                  weekday: "text-muted-foreground font-bold text-[0.8rem] w-[14.2857%] min-w-[14.2857%] max-w-[14.2857%] text-center py-1",
-                  week: "flex w-full mt-1.5 min-h-[90px] md:min-h-[110px] border-b border-border/20 last:border-b-0",
-                  day: "h-full w-[14.2857%] min-w-[14.2857%] max-w-[14.2857%] p-0 group",
+                  root: "w-full relative",
+                  months: "w-full relative flex flex-col gap-4",
+                  month: "w-full gap-4 flex flex-col",
+                  table: "w-full border-collapse mt-2 table-fixed",
+                  weekdays: "flex w-full mb-1 border-b border-border/40 pb-2 justify-between",
+                  weekday: "text-muted-foreground font-bold text-[0.8rem] w-[14.2857%] min-w-[14.2857%] max-w-[14.2857%] text-center py-1 flex-1",
+                  week: "flex w-full mt-1.5 min-h-[90px] md:min-h-[110px] border-b border-border/20 last:border-b-0 justify-between",
+                  day: "h-full w-[14.2857%] min-w-[14.2857%] max-w-[14.2857%] p-0 group flex-1",
+                  month_caption: "flex items-center justify-center h-12 w-full text-lg font-black text-foreground relative z-10",
+                  nav: "flex items-center justify-between absolute top-1.5 inset-x-0 w-full z-20 px-2 pointer-events-none",
+                  button_previous: "pointer-events-auto hover:bg-muted/80 rounded-xl p-2 transition-all w-9 h-9 flex items-center justify-center border border-border/60 bg-card shadow-xs cursor-pointer",
+                  button_next: "pointer-events-auto hover:bg-muted/80 rounded-xl p-2 transition-all w-9 h-9 flex items-center justify-center border border-border/60 bg-card shadow-xs cursor-pointer",
                 }}
                 components={{
                   DayButton: CustomDayButton,
