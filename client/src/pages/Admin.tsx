@@ -93,6 +93,16 @@ export default function Admin() {
       toast.error(err.message || "그룹 생성에 실패했습니다.");
     },
   });
+
+  const deleteGroupMutation = trpc.group.delete.useMutation({
+    onSuccess: () => {
+      toast.success("그룹이 삭제되었고 고유 키가 성공적으로 회수되었습니다!");
+      utils.group.listAll.invalidate();
+    },
+    onError: (err) => {
+      toast.error(err.message || "그룹 삭제 및 키 회수 중 오류가 발생했습니다.");
+    },
+  });
   return (
     <Layout>
       <div className="container py-8 max-w-5xl mx-auto">
@@ -377,6 +387,7 @@ export default function Admin() {
                         <TableHead className="font-bold">리더 (ID)</TableHead>
                         <TableHead className="font-bold">발급 고유 키 (Access Key)</TableHead>
                         <TableHead className="font-bold">생성 일시</TableHead>
+                        <TableHead className="font-bold text-right">관리</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -408,6 +419,22 @@ export default function Admin() {
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground font-medium">
                             {new Date(g.createdAt).toLocaleDateString()}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="text-destructive border-destructive/30 hover:bg-destructive/10 transition-all cursor-pointer font-bold"
+                              onClick={() => {
+                                if (confirm(`정말로 '${g.name}' 그룹을 삭제하고 발급된 고유 키를 회수하시겠습니까?\n이 작업은 되돌릴 수 없으며, 모든 멤버 연동 및 그룹 일정이 삭제됩니다.`)) {
+                                  deleteGroupMutation.mutate({ id: g.id });
+                                }
+                              }}
+                              disabled={deleteGroupMutation.isPending}
+                            >
+                              <Trash2 className="w-4 h-4 mr-1" />
+                              회수/삭제
+                            </Button>
                           </TableCell>
                         </TableRow>
                       ))}

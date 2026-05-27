@@ -56,6 +56,7 @@ import {
   deleteGroupCalendarEvent,
   listUserGroupCalendarEvents,
   getAllGroups,
+  deleteGroup,
 } from "./db";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -1195,6 +1196,13 @@ export const appRouter = router({
     listAll: adminProcedure.query(async () => {
       return getAllGroups();
     }),
+
+    // 그룹 삭제 및 키 회수 (관리자 전용)
+    delete: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => {
+        return deleteGroup(input.id);
+      }),
 
     // 그룹 생성 (관리자 전용)
     create: adminProcedure

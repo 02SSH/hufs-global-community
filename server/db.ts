@@ -1586,5 +1586,26 @@ export async function getAllGroups() {
     .orderBy(desc(groups.createdAt));
 }
 
+// * 그룹을 삭제하고 고유 키를 회수하는 함수 (관리자용)
+export async function deleteGroup(groupId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+
+  // 1. posts 테이블에서 해당 groupId 연동 해제
+  await db.update(posts).set({ groupId: null }).where(eq(posts.groupId, groupId));
+
+  // 2. group_members 테이블에서 멤버 매핑 제거
+  await db.delete(groupMembers).where(eq(groupMembers.groupId, groupId));
+
+  // 3. calendar_events 테이블에서 해당 그룹 일정 삭제
+  await db.delete(calendarEvents).where(eq(calendarEvents.groupId, groupId));
+
+  // 4. groups 테이블에서 그룹 삭제
+  await db.delete(groups).where(eq(groups.id, groupId));
+
+  return { success: true };
+}
+
+
 
 
