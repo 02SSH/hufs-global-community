@@ -622,29 +622,38 @@ export default function CalendarPage() {
                     </button>
                   </div>
                 ) : (
-                  selectedDateEvents.map((event) => {
-                    const config = CATEGORY_CONFIG[event.category];
-                    return (
-                      <div
-                        key={event.id}
-                        onClick={() => {
-                          setSelectedEvent(event);
-                          setIsEditing(false);
-                          setIsDetailOpen(true);
-                        }}
-                        className={cn(
-                          "p-3 rounded-xl border transition-all cursor-pointer hover:translate-x-1 flex flex-col gap-1.5",
-                          config.badgeClass
-                        )}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-xs">{config.label}</span>
-                          <Clock className="w-3.5 h-3.5 opacity-60" />
+                  <div className="space-y-2">
+                    {selectedDateEvents.map((event) => {
+                      const config = CATEGORY_CONFIG[event.category];
+                      return (
+                        <div
+                          key={event.id}
+                          onClick={() => {
+                            setSelectedEvent(event);
+                            setIsEditing(false);
+                            setIsDetailOpen(true);
+                          }}
+                          className={cn(
+                            "p-3 rounded-xl border transition-all cursor-pointer hover:translate-x-1 flex flex-col gap-1.5",
+                            config.badgeClass
+                          )}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-xs">{config.label}</span>
+                            <Clock className="w-3.5 h-3.5 opacity-60" />
+                          </div>
+                          <h3 className="font-bold text-sm line-clamp-1">{event.title}</h3>
                         </div>
-                        <h3 className="font-bold text-sm line-clamp-1">{event.title}</h3>
-                      </div>
-                    );
-                  })
+                      );
+                    })}
+                    <button
+                      onClick={openAddModal}
+                      className="w-full mt-2 py-2.5 flex items-center justify-center gap-1.5 text-xs text-primary font-bold hover:bg-primary/5 rounded-xl border border-dashed border-primary/25 transition-all cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      새 일정 추가하기
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
