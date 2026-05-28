@@ -1526,8 +1526,19 @@ export async function getUserGroupIds(userId: number): Promise<number[]> {
   return Array.from(set);
 }
 
-// * 특정 그룹의 스케줄 목록을 가져오는 함수 (모집글 연동용)
+// * 특정 그룹의 스케줄 목록을 가져오는 함수 (모집글 연동용 - 비밀 일정은 제외)
 export async function getGroupEvents(groupId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(calendarEvents)
+    .where(and(eq(calendarEvents.groupId, groupId), eq(calendarEvents.isPrivate, 0)))
+    .orderBy(calendarEvents.startDate);
+}
+
+// * 특정 그룹의 모든 스케줄 목록을 가져오는 함수 (비밀 일정 포함)
+export async function getGroupEventsWithPrivate(groupId: number) {
   const db = await getDb();
   if (!db) return [];
   return db

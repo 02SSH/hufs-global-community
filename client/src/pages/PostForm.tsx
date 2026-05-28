@@ -374,7 +374,7 @@ export default function PostForm() {
                     hasInterview === 0 ? "bg-primary/10 text-primary border-primary/30" : "bg-card text-muted-foreground border-border hover:bg-muted"
                   }`}
                 >
-                  서류만 (즉시 최종 합격)
+                  서류 (즉시 최종 합격)
                 </button>
                 <button key="yes-interview" type="button" onClick={() => setHasInterview(1)}
                   className={`px-5 py-2.5 rounded-2xl text-sm font-bold border transition-all ${

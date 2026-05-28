@@ -642,20 +642,20 @@ export default function GroupHub() {
                         
                         {/* Left half: Custom Roles Settings */}
                         <div className="flex-1 p-6 flex flex-col min-h-0 bg-card overflow-y-auto">
-                          <div className="flex items-center justify-between mb-5 shrink-0">
-                            <div>
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 shrink-0">
+                            <div className="max-w-[70%]">
                               <h3 className="font-black text-base text-foreground flex items-center gap-2">
                                 <Shield className="w-5 h-5 text-primary shrink-0" />
                                 커스텀 지위 정의
                               </h3>
-                              <p className="text-xs font-semibold text-muted-foreground mt-1">
-                                우리 집단만의 지위(역할)를 창설하고 그에 알맞은 권한들을 직접 분배합니다.
+                              <p className="text-xs font-semibold text-muted-foreground mt-1 break-keep" style={{ wordBreak: "keep-all" }}>
+                                우리 집단만의 지위(역할)를 생성하고 그에 알맞은 권한들을 직접 분배합니다.
                               </p>
                             </div>
                             <Button 
                               size="sm" 
                               variant="outline" 
-                              className="font-bold border-primary text-primary hover:bg-primary/5 rounded-xl h-9.5 gap-1 shrink-0"
+                              className="font-bold border-primary text-primary hover:bg-primary/5 rounded-xl h-9.5 gap-1 shrink-0 self-start sm:self-center"
                               onClick={() => {
                                 setNewRoleName("");
                                 setNewRoleSchedule(false);
@@ -664,7 +664,7 @@ export default function GroupHub() {
                                 setRoleModalOpen(true);
                               }}
                             >
-                              <Plus className="w-4 h-4" /> 지위 창설
+                              <Plus className="w-4 h-4" /> 지위 생성
                             </Button>
                           </div>
 
@@ -716,7 +716,7 @@ export default function GroupHub() {
                               <UserCheck className="w-5 h-5 text-primary shrink-0" />
                               지위 부여 및 연동 멤버 관리
                             </h3>
-                            <p className="text-xs font-semibold text-muted-foreground mt-1">
+                            <p className="text-xs font-semibold text-muted-foreground mt-1 break-keep" style={{ wordBreak: "keep-all" }}>
                               연동 인원들의 지위를 커스텀 변경하거나, 원치 않는 인원의 연동 일정을 강제 해제합니다.
                             </p>
                           </div>
@@ -848,7 +848,7 @@ export default function GroupHub() {
           <DialogHeader>
             <DialogTitle className="text-xl font-black text-foreground flex items-center gap-2">
               <Shield className="w-5.5 h-5.5 text-primary" />
-              새로운 지위 창설
+              새로운 지위 생성
             </DialogTitle>
             <DialogDescription className="text-muted-foreground font-medium text-xs">
               그룹에서 관리할 맞춤형 직위 명칭을 정하고 권한을 분배합니다.

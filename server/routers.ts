@@ -1213,7 +1213,15 @@ export const appRouter = router({
     // 특정 그룹의 일정 조회 (연동 게시글 조회용)
     listEvents: publicProcedure
       .input(z.object({ groupId: z.number() }))
-      .query(async ({ input }) => {
+      .query(async ({ ctx, input }) => {
+        if (ctx.user) {
+          const { checkGroupPermissions, getGroupEventsWithPrivate } = await import("./db");
+          const perm = await checkGroupPermissions(ctx.user.id, input.groupId);
+          const canViewPrivate = perm.isLeader || perm.canViewPrivateEvent || ctx.user.role === "admin";
+          if (canViewPrivate) {
+            return getGroupEventsWithPrivate(input.groupId);
+          }
+        }
         return getGroupEvents(input.groupId);
       }),
 

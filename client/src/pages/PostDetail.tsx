@@ -608,7 +608,7 @@ export default function PostDetail() {
                     </div>
                     <div>
                       <p className="text-muted-foreground font-bold text-[11px] uppercase tracking-wider mb-1.5 opacity-60">가입 전형</p>
-                      <p className="font-black text-foreground text-base">{(post as any).hasInterview === 1 ? "서류 + 면접" : "서류만"}</p>
+                      <p className="font-black text-foreground text-base">{(post as any).hasInterview === 1 ? "서류 + 면접" : "서류"}</p>
                     </div>
                   </div>
 
