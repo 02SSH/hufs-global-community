@@ -606,6 +606,10 @@ export default function PostDetail() {
                           : "상시모집"}
                       </p>
                     </div>
+                    <div>
+                      <p className="text-muted-foreground font-bold text-[11px] uppercase tracking-wider mb-1.5 opacity-60">가입 전형</p>
+                      <p className="font-black text-foreground text-base">{(post as any).hasInterview === 1 ? "서류 + 면접" : "서류만"}</p>
+                    </div>
                   </div>
 
                   <div className="mb-10 relative z-10">
@@ -626,12 +630,16 @@ export default function PostDetail() {
                             ? "bg-emerald-50/30 border-emerald-500/20 text-emerald-700" 
                             : myApplication.status === "거절" 
                             ? "bg-red-50/30 border-red-500/20 text-red-700" 
+                            : myApplication.status === "1차합격"
+                            ? "bg-purple-50/30 border-purple-500/20 text-purple-700"
                             : "bg-amber-50/30 border-amber-500/20 text-amber-700"
                         }`}>
                           {myApplication.status === "수락" ? (
                             <CheckCircle className="w-6 h-6 text-emerald-500 mx-auto mb-2 animate-bounce" />
                           ) : myApplication.status === "거절" ? (
                             <XCircle className="w-6 h-6 text-red-500 mx-auto mb-2" />
+                          ) : myApplication.status === "1차합격" ? (
+                            <Calendar className="w-6 h-6 text-purple-500 mx-auto mb-2 animate-pulse" />
                           ) : (
                             <Clock className="w-6 h-6 text-amber-500 mx-auto mb-2 animate-pulse" />
                           )}
@@ -640,6 +648,8 @@ export default function PostDetail() {
                               ? "신청이 수락되었습니다!" 
                               : myApplication.status === "거절" 
                               ? "신청이 거절되었습니다" 
+                              : myApplication.status === "1차합격"
+                              ? "1차 서류 합격!"
                               : "신청 완료!"}
                           </p>
                           <p className="text-[11px] text-muted-foreground mt-1 font-bold">현재 상태: {myApplication.status}</p>
@@ -647,6 +657,12 @@ export default function PostDetail() {
                             <div className="mt-3 bg-red-50/80 p-3 rounded-xl border border-red-100 text-left">
                               <p className="text-[10px] text-red-600 font-black mb-1">거절 사유</p>
                               <p className="text-xs text-red-700 font-medium whitespace-pre-wrap">{myApplication.rejectReason}</p>
+                            </div>
+                          )}
+                          {myApplication.status === "1차합격" && (
+                            <div className="mt-3 bg-purple-50/80 p-3 rounded-xl border border-purple-100 text-left">
+                              <p className="text-[10px] text-purple-600 font-black mb-1">면접 일정 및 안내 사항</p>
+                              <p className="text-xs text-purple-700 font-medium whitespace-pre-wrap">{(myApplication as any).interviewDetails || "면접 상세 일정을 곧 안내해 드립니다."}</p>
                             </div>
                           )}
                         </div>

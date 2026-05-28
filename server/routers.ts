@@ -147,6 +147,7 @@ const postCreateInput = z.object({
   keywords: z.array(z.string().max(30)).max(10).optional(),
   meetingType: z.enum(["온라인", "오프라인", "온오프라인", "미정"]).optional(),
   imageUrl: z.string().optional(),
+  hasInterview: z.number().int().min(0).max(1).optional().default(0),
   formSchema: formSchemaInput,
   groupId: z.number().optional(), // 연동할 그룹 ID
 });
@@ -669,6 +670,7 @@ export const appRouter = router({
           keywords: input.keywords ? JSON.stringify(input.keywords) : null,
           meetingType: input.meetingType,
           imageUrl: input.imageUrl,
+          hasInterview: input.hasInterview,
           formSchema: input.formSchema,
           groupId: input.groupId,
         });
@@ -688,6 +690,7 @@ export const appRouter = router({
           deadline: input.data.deadline ? new Date(input.data.deadline) : undefined,
           keywords: input.data.keywords ? JSON.stringify(input.data.keywords) : undefined,
           imageUrl: input.data.imageUrl,
+          hasInterview: input.data.hasInterview,
           formSchema: input.data.formSchema,
           groupId: input.data.groupId,
         });
@@ -811,13 +814,14 @@ export const appRouter = router({
       return getApplicationsByUser(ctx.user.id);
     }),
 
-    // 신청 상태 업데이트 (수락/거절) — 정회원 전제
+    // 신청 상태 업데이트 (수락/거절/1차합격) — 정회원 전제
     updateStatus: protectedVerifiedProcedure
       .input(
         z.object({
           applicationId: z.number(),
-          status: z.enum(["수락", "거절"]),
+          status: z.enum(["1차합격", "수락", "거절"]),
           rejectReason: z.string().optional(),
+          interviewDetails: z.string().optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -840,16 +844,21 @@ export const appRouter = router({
           throw new TRPCError({ code: "FORBIDDEN", message: "처리 권한이 없습니다." });
         }
 
-        const result = await updateApplicationStatus(input.applicationId, input.status, input.rejectReason);
+        const result = await updateApplicationStatus(
+          input.applicationId, 
+          input.status, 
+          input.rejectReason,
+          input.interviewDetails
+        );
 
-        // [요구사항 1] 합격(수락)인 경우 자동으로 그룹 멤버로 자동 등록되는 로직을 수행하지 않도록 주석 처리함.
-        // if (input.status === "수락" && post.post.groupId) {
-        //   try {
-        //     await autoJoinGroupMember(app.applicantId, post.post.groupId);
-        //   } catch (err) {
-        //     console.error("[application.updateStatus] 그룹 자동 멤버 가입 실패:", err);
-        //   }
-        // }
+        // 최종 수락(합격)인 경우 자동으로 그룹 멤버로 등록하여 집단 활동을 활성화함.
+        if (input.status === "수락" && post.post.groupId) {
+          try {
+            await autoJoinGroupMember(app.applicantId, post.post.groupId);
+          } catch (err) {
+            console.error("[application.updateStatus] 그룹 자동 멤버 가입 실패:", err);
+          }
+        }
 
         return result;
       }),

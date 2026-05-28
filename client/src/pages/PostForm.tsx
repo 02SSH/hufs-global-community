@@ -59,6 +59,7 @@ export default function PostForm() {
   const [formSchema, setFormSchema] = useState<FormQuestion[]>([]);
   const [isTemplateApplied, setIsTemplateApplied] = useState(false);
   const [groupId, setGroupId] = useState<number | null>(null);
+  const [hasInterview, setHasInterview] = useState<number>(0);
 
   // 내가 리더인 그룹 조회
   const { data: myGroups = [] } = trpc.group.myGroups.useQuery(undefined, {
@@ -83,6 +84,7 @@ export default function PostForm() {
       setMeetingType((post as any).meetingType ?? "미정");
       setImageUrl(post.imageUrl);
       setGroupId((post as any).groupId || null); // 연동된 그룹 ID 로드
+      setHasInterview((post as any).hasInterview ?? 0); // 면접 여부 로드
       if (post.deadline) {
         const d = new Date(post.deadline);
         // datetime-local format: YYYY-MM-DDTHH:mm
@@ -225,6 +227,7 @@ export default function PostForm() {
       meetingType,
       keywords,
       imageUrl: imageUrl || undefined,
+      hasInterview,
       formSchema,
       groupId: groupId || undefined,
     };
@@ -360,6 +363,26 @@ export default function PostForm() {
                     {opt}
                   </button>
                 ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="font-bold">가입 전형 방식 *</Label>
+              <div className="flex gap-2 flex-wrap">
+                <button key="no-interview" type="button" onClick={() => setHasInterview(0)}
+                  className={`px-5 py-2.5 rounded-2xl text-sm font-bold border transition-all ${
+                    hasInterview === 0 ? "bg-primary/10 text-primary border-primary/30" : "bg-card text-muted-foreground border-border hover:bg-muted"
+                  }`}
+                >
+                  서류만 (즉시 최종 합격)
+                </button>
+                <button key="yes-interview" type="button" onClick={() => setHasInterview(1)}
+                  className={`px-5 py-2.5 rounded-2xl text-sm font-bold border transition-all ${
+                    hasInterview === 1 ? "bg-primary/10 text-primary border-primary/30" : "bg-card text-muted-foreground border-border hover:bg-muted"
+                  }`}
+                >
+                  서류 + 면접 (1차 합격 후 면접 진행)
+                </button>
               </div>
             </div>
 

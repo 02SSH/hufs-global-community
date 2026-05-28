@@ -36,6 +36,8 @@ export default function PostManage() {
   const [activeTab, setActiveTab] = useState<"list" | "stats">("list");
   const [rejectAppId, setRejectAppId] = useState<number | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [interviewAppId, setInterviewAppId] = useState<number | null>(null);
+  const [interviewDetails, setInterviewDetails] = useState("");
 
   const { data: postData, isLoading: postLoading } = trpc.post.get.useQuery({ id: postId }, { enabled: !!postId });
   const { data: appData, isLoading: appLoading } = trpc.application.listByPost.useQuery({ postId }, { enabled: !!postId });
@@ -46,6 +48,8 @@ export default function PostManage() {
       utils.application.listByPost.invalidate({ postId });
       setRejectAppId(null);
       setRejectReason("");
+      setInterviewAppId(null);
+      setInterviewDetails("");
       toast.success("상태가 업데이트되었습니다.");
     },
     onError: (err) => toast.error(err.message)
@@ -54,6 +58,11 @@ export default function PostManage() {
   const handleRejectSubmit = () => {
     if (!rejectAppId) return;
     updateStatusMutation.mutate({ applicationId: rejectAppId, status: "거절", rejectReason });
+  };
+
+  const handleInterviewSubmit = () => {
+    if (!interviewAppId) return;
+    updateStatusMutation.mutate({ applicationId: interviewAppId, status: "1차합격", interviewDetails });
   };
 
   const isAuthor = user?.id === postData?.post.authorId;
@@ -70,12 +79,14 @@ export default function PostManage() {
     // 지원 상태 통계
     const statusCount = {
       대기중: appData.filter(a => a.application.status === "대기중").length,
+      "1차합격": appData.filter(a => a.application.status === "1차합격").length,
       수락: appData.filter(a => a.application.status === "수락").length,
       거절: appData.filter(a => a.application.status === "거절").length,
     };
     
     const statusData = [
       { name: "대기중", value: statusCount.대기중, color: "#eab308" },
+      { name: "1차합격", value: statusCount["1차합격"], color: "#8b5cf6" },
       { name: "수락", value: statusCount.수락, color: "#22c55e" },
       { name: "거절", value: statusCount.거절, color: "#ef4444" },
     ].filter(d => d.value > 0);
@@ -152,7 +163,7 @@ export default function PostManage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6 mb-8">
             <div className="bg-card rounded-2xl p-6 border border-border shadow-sm">
               <div className="flex items-center gap-3 mb-2 text-muted-foreground"><Users className="w-5 h-5 text-blue-500" /> <span className="font-bold text-sm">총 지원자</span></div>
               <p className="text-3xl font-black">{appData?.length || 0}<span className="text-sm font-medium text-muted-foreground ml-1">명</span></p>
@@ -162,7 +173,11 @@ export default function PostManage() {
               <p className="text-3xl font-black">{stats?.statusCount.대기중 || 0}<span className="text-sm font-medium text-muted-foreground ml-1">명</span></p>
             </div>
             <div className="bg-card rounded-2xl p-6 border border-border shadow-sm">
-              <div className="flex items-center gap-3 mb-2 text-muted-foreground"><CheckCircle className="w-5 h-5 text-green-500" /> <span className="font-bold text-sm">수락</span></div>
+              <div className="flex items-center gap-3 mb-2 text-muted-foreground"><Calendar className="w-5 h-5 text-purple-500" /> <span className="font-bold text-sm">1차합격</span></div>
+              <p className="text-3xl font-black">{stats?.statusCount["1차합격"] || 0}<span className="text-sm font-medium text-muted-foreground ml-1">명</span></p>
+            </div>
+            <div className="bg-card rounded-2xl p-6 border border-border shadow-sm">
+              <div className="flex items-center gap-3 mb-2 text-muted-foreground"><CheckCircle className="w-5 h-5 text-green-500" /> <span className="font-bold text-sm">수락 (최종)</span></div>
               <p className="text-3xl font-black">{stats?.statusCount.수락 || 0}<span className="text-sm font-medium text-muted-foreground ml-1">명</span></p>
             </div>
             <div className="bg-card rounded-2xl p-6 border border-border shadow-sm">
@@ -193,7 +208,15 @@ export default function PostManage() {
                       <tr key={application.id} className="hover:bg-muted/10 transition-colors">
                         <td className="px-6 py-5 font-bold">{applicantName || "익명"}</td>
                         <td className="px-6 py-5">
-                          <Badge variant={application.status === "수락" ? "default" : application.status === "거절" ? "destructive" : "outline"} className="font-bold">
+                          <Badge className={`font-bold ${
+                            application.status === "수락" 
+                              ? "bg-green-500 hover:bg-green-600 text-white" 
+                              : application.status === "거절" 
+                              ? "bg-red-500 hover:bg-red-600 text-white" 
+                              : application.status === "1차합격"
+                              ? "bg-purple-500 hover:bg-purple-600 text-white"
+                              : "bg-amber-500 hover:bg-amber-600 text-white"
+                          }`}>
                             {application.status}
                           </Badge>
                         </td>
@@ -219,31 +242,53 @@ export default function PostManage() {
                               <p className="text-sm text-red-700 font-medium">{application.rejectReason}</p>
                             </div>
                           )}
+                          {application.status === "1차합격" && (application as any).interviewDetails && (
+                            <div className="mt-3 bg-purple-50/50 p-3 rounded-xl border border-purple-100">
+                              <p className="text-[11px] text-purple-600 font-bold mb-1">안내된 면접 일정 및 안내 사항</p>
+                              <p className="text-sm text-purple-700 font-medium whitespace-pre-wrap">{(application as any).interviewDetails}</p>
+                            </div>
+                          )}
                         </td>
                         <td className="px-6 py-5 text-sm text-muted-foreground font-medium">
                           {new Date(application.createdAt).toLocaleDateString("ko-KR")}
                         </td>
                         <td className="px-6 py-5">
-                          <div className="flex gap-2 justify-center">
-                            <Button 
-                              size="sm" 
-                              variant={application.status === "수락" ? "default" : "outline"}
-                              className={application.status === "수락" ? "bg-green-500 hover:bg-green-600 font-bold" : "font-bold hover:bg-green-50 hover:text-green-600 hover:border-green-200"}
-                              onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "수락" })}
-                            >
-                              수락
-                            </Button>
-                            <Button 
-                              size="sm" 
-                              variant={application.status === "거절" ? "destructive" : "outline"}
-                              className={application.status === "거절" ? "bg-red-500 font-bold" : "font-bold hover:bg-red-50 hover:text-red-600 hover:border-red-200"}
-                              onClick={() => {
-                                setRejectAppId(application.id);
-                                setRejectReason(application.rejectReason || "");
-                              }}
-                            >
-                              거절
-                            </Button>
+                          <div className="flex gap-2 justify-center flex-wrap">
+                            {application.status === "대기중" && postData.post.hasInterview === 1 && (
+                              <Button 
+                                size="sm" 
+                                className="bg-purple-500 hover:bg-purple-600 text-white font-bold"
+                                onClick={() => {
+                                  setInterviewAppId(application.id);
+                                  setInterviewDetails("");
+                                }}
+                              >
+                                1차합격
+                              </Button>
+                            )}
+                            {((application.status === "대기중" && postData.post.hasInterview === 0) || application.status === "1차합격") && (
+                              <Button 
+                                size="sm" 
+                                variant={application.status === "수락" ? "default" : "outline"}
+                                className={application.status === "수락" ? "bg-green-500 hover:bg-green-600 font-bold" : "font-bold hover:bg-green-50 hover:text-green-600 hover:border-green-200"}
+                                onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "수락" })}
+                              >
+                                {application.status === "1차합격" ? "최종수락" : "수락"}
+                              </Button>
+                            )}
+                            {application.status !== "거절" && application.status !== "수락" && (
+                              <Button 
+                                size="sm" 
+                                variant={application.status === "거절" ? "destructive" : "outline"}
+                                className={application.status === "거절" ? "bg-red-500 font-bold" : "font-bold hover:bg-red-50 hover:text-red-600 hover:border-red-200"}
+                                onClick={() => {
+                                  setRejectAppId(application.id);
+                                  setRejectReason(application.rejectReason || "");
+                                }}
+                              >
+                                거절
+                              </Button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -366,6 +411,34 @@ export default function PostManage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setRejectAppId(null)}>취소</Button>
             <Button variant="destructive" onClick={handleRejectSubmit} disabled={updateStatusMutation.isPending}>거절 처리</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!interviewAppId} onOpenChange={(open) => !open && setInterviewAppId(null)}>
+        <DialogContent className="rounded-3xl max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-bold text-xl">1차 서류 합격 및 면접 안내</DialogTitle>
+            <DialogDescription className="font-medium text-sm">
+              지원자에게 전달될 면접 일정 및 상세 안내 사항을 작성해 주세요. (마이페이지에 실시간으로 표시됩니다)
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea 
+            placeholder="예: 
+- 면접 일시: 2026년 6월 1일 14:00
+- 면접 장소: 학생회관 301호 (또는 Zoom 온라인 링크)
+- 준비물: 포트폴리오
+- 연락처: 010-XXXX-XXXX" 
+            value={interviewDetails}
+            onChange={(e) => setInterviewDetails(e.target.value)}
+            rows={7}
+            className="mt-4 resize-none rounded-xl p-3 border-border"
+          />
+          <DialogFooter className="mt-4 gap-2">
+            <Button variant="outline" className="rounded-xl font-bold" onClick={() => setInterviewAppId(null)}>취소</Button>
+            <Button className="bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl px-6" onClick={handleInterviewSubmit} disabled={updateStatusMutation.isPending}>
+              {updateStatusMutation.isPending ? "처리 중..." : "1차 합격 처리"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

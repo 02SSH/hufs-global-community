@@ -25,6 +25,7 @@ import { toast } from "sonner";
 
 const STATUS_CONFIG = {
   대기중: { label: "대기중", icon: Clock, color: "text-amber-600 bg-amber-50 border-amber-200" },
+  "1차합격": { label: "1차 서류 합격", icon: Calendar, color: "text-purple-600 bg-purple-50 border-purple-200" },
   수락: { label: "수락됨", icon: CheckCircle, color: "text-green-600 bg-green-50 border-green-200" },
   거절: { label: "거절됨", icon: XCircle, color: "text-red-500 bg-red-50 border-red-200" },
 };
@@ -305,6 +306,16 @@ export default function MyPage() {
                             <p className="mt-2 text-xs text-red-600 bg-red-50 p-2 rounded-md border border-red-100">
                               사유: {application.rejectReason}
                             </p>
+                          )}
+                          {application.status === "1차합격" && (
+                            <div className="mt-3 bg-purple-50 p-4 rounded-xl border border-purple-100 text-left">
+                              <p className="text-[11px] text-purple-700 font-black mb-1.5 flex items-center gap-1.5">
+                                <Calendar className="w-3.5 h-3.5" /> 면접 안내 사항
+                              </p>
+                              <p className="text-xs text-purple-900 font-semibold whitespace-pre-wrap leading-relaxed">
+                                {(application as any).interviewDetails || "면접 상세 일정을 곧 안내해 드립니다."}
+                              </p>
+                            </div>
                           )}
                           <p className="text-[11px] text-muted-foreground mt-2 font-medium">{new Date(application.createdAt).toLocaleDateString("ko-KR")} 신청</p>
                         </div>

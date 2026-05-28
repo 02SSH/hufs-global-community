@@ -216,6 +216,7 @@ export const posts = pgTable("posts", {
   keywords: text("keywords"),
   formSchema: jsonb("formSchema"),
   imageUrl: text("imageUrl"),
+  hasInterview: integer("hasInterview").default(0).notNull(),
   meetingType: varchar("meetingType", { length: 50 })
     .$type<"온라인" | "오프라인" | "온오프라인" | "미정">()
     .default("미정")
@@ -283,10 +284,11 @@ export const applications = pgTable(
     introduction: text("introduction"),
     answers: jsonb("answers"),
     status: varchar("status", { length: 20 })
-      .$type<"대기중" | "수락" | "거절">()
+      .$type<"대기중" | "1차합격" | "수락" | "거절">()
       .default("대기중")
       .notNull(),
     rejectReason: text("rejectReason"),
+    interviewDetails: text("interviewDetails"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt")
       .defaultNow()

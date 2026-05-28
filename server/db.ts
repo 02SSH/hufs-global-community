@@ -673,15 +673,20 @@ export async function getApplicationsByUser(applicantId: number) {
     .orderBy(desc(applications.createdAt));
 }
 
-// * 신청서의 상태(수락/거절)를 업데이트하는 함수
+// * 신청서의 상태(수락/거절/1차합격)를 업데이트하는 함수
 export async function updateApplicationStatus(
   id: number,
   status: Application["status"],
-  rejectReason?: string | null
+  rejectReason?: string | null,
+  interviewDetails?: string | null
 ) {
   const db = await getDb();
   if (!db) throw new Error("DB 사용 불가능");
-  await db.update(applications).set({ status, rejectReason: rejectReason || null }).where(eq(applications.id, id));
+  await db.update(applications).set({ 
+    status, 
+    rejectReason: rejectReason || null,
+    interviewDetails: interviewDetails || null
+  }).where(eq(applications.id, id));
   const rows = await db.select().from(applications).where(eq(applications.id, id)).limit(1);
   return rows[0];
 }
