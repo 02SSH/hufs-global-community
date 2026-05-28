@@ -93,7 +93,7 @@ export default function Board() {
               <button
                 key={cat.key}
                 onClick={() => setSelectedCategory(cat.key)}
-                className={`whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold transition-colors ${
+                className={`whitespace-nowrap px-3.5 py-1.5 rounded-full text-sm font-bold transition-colors ${
                   selectedCategory === cat.key
                     ? "bg-primary text-primary-foreground shadow-sm"
                     : "bg-muted text-muted-foreground hover:bg-secondary hover:text-secondary-foreground"

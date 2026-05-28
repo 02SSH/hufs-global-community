@@ -867,11 +867,13 @@ export const appRouter = router({
       const unifiedEvents: any[] = events.map(e => ({
         id: `db-${e.id}`,
         dbId: e.id,
+        groupId: e.groupId ?? undefined,
         title: e.title,
         description: e.description,
         startDate: e.startDate,
         endDate: e.endDate,
         category: e.category,
+        isPrivate: e.isPrivate,
       }));
 
       // 2. 로그인된 경우 북마크 및 신청한 모집글 마감일 자동 연동

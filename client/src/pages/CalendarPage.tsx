@@ -59,6 +59,7 @@ interface CalendarEvent {
   endDate: string | Date;
   category: CalendarCategory;
   postId?: number;
+  isPrivate?: number;
 }
 
 const CATEGORY_CONFIG: Record<
@@ -550,7 +551,12 @@ export default function CalendarPage() {
               title={laneEvent.title}
             >
               {shouldShowText ? (
-                <span className="truncate w-full block text-center">{laneEvent.title}</span>
+                <span className="truncate w-full block text-center flex items-center justify-center gap-0.5 px-0.5">
+                  {laneEvent.category === "group" && laneEvent.isPrivate === 1 && (
+                    <Lock className="w-2.5 h-2.5 inline shrink-0 text-amber-600" />
+                  )}
+                  {laneEvent.title}
+                </span>
               ) : (
                 <span className="opacity-0 select-none">&nbsp;</span>
               )}
@@ -766,7 +772,20 @@ export default function CalendarPage() {
                           )}
                         >
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-xs">{config.label}</span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-xs">{config.label}</span>
+                              {event.category === "group" && (
+                                event.isPrivate === 1 ? (
+                                  <span className="bg-amber-100/60 border border-amber-250 text-amber-800 text-[9px] font-black px-1.5 py-0.5 rounded-md flex items-center gap-0.5 select-none shrink-0 scale-95 origin-left">
+                                    <Lock className="w-2.5 h-2.5 shrink-0" /> 비밀
+                                  </span>
+                                ) : (
+                                  <span className="bg-emerald-100/60 border border-emerald-250 text-emerald-800 text-[9px] font-black px-1.5 py-0.5 rounded-md flex items-center gap-0.5 select-none shrink-0 scale-95 origin-left">
+                                    공식
+                                  </span>
+                                )
+                              )}
+                            </div>
                             <Clock className="w-3.5 h-3.5 opacity-60" />
                           </div>
                           <h3 className="font-bold text-sm line-clamp-1">{event.title}</h3>
@@ -865,6 +884,17 @@ export default function CalendarPage() {
                             <span className="text-[10px] font-black uppercase tracking-wider opacity-85">
                               {config.label}
                             </span>
+                            {event.category === "group" && (
+                              event.isPrivate === 1 ? (
+                                <Badge variant="outline" className="bg-amber-100/40 border-amber-300 text-amber-700 text-[9px] font-black px-1.5 py-0 rounded flex items-center gap-1 select-none shrink-0 scale-95 origin-left">
+                                  <Lock className="w-2.5 h-2.5 shrink-0" /> 비밀 일정
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="bg-emerald-100/40 border-emerald-300 text-emerald-700 text-[9px] font-black px-1.5 py-0 rounded flex items-center gap-1 select-none shrink-0 scale-95 origin-left">
+                                  공식 일정
+                                </Badge>
+                              )
+                            )}
                             <span className="text-[10px] opacity-70">
                               {format(sDate, "MM.dd")}
                               {!isSameDay(sDate, eDate) && ` ~ ${format(eDate, "MM.dd")}`}

@@ -40,6 +40,9 @@ export default function Messages() {
       utils.message.list.invalidate({ otherUserId: selectedChat?.id ?? 0 });
       utils.message.listConversations.invalidate();
     },
+    onError: (err) => {
+      toast.error(err.message || "메시지 전송에 실패했습니다.");
+    },
   });
 
   const deleteMutation = trpc.message.delete.useMutation({

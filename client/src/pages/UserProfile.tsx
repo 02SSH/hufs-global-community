@@ -193,10 +193,10 @@ export default function UserProfile() {
                       <Button 
                         className="w-full gap-2 font-bold rounded-2xl h-12 shadow-lg shadow-primary/10"
                         onClick={() => setMessageModalOpen(true)}
-                        disabled={!isAuthenticated || user?.id === userId}
+                        disabled={!isAuthenticated || user?.id === userId || isBlocked}
                       >
                         <MessageSquare className="w-4 h-4" />
-                        메시지 보내기
+                        {isBlocked ? "차단된 사용자" : "메시지 보내기"}
                       </Button>
                       
                       {isAuthenticated && user?.id !== userId && (

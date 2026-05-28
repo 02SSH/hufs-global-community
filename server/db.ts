@@ -1,4 +1,4 @@
-import { and, desc, eq, like, or, sql, inArray, gte, lt, isNotNull, notInArray } from "drizzle-orm";
+import { and, desc, eq, like, or, sql, inArray, gte, lt, isNotNull, notInArray, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import {
@@ -1371,6 +1371,7 @@ export async function listCalendarEvents(userId: number | null) {
   } else {
     conditions.push(sql`"userId" IS NULL`);
   }
+  conditions.push(isNull(calendarEvents.groupId));
 
   return db
     .select()
