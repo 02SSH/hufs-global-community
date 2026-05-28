@@ -43,6 +43,15 @@ import {
   groupMembers,
   GroupMember,
   InsertGroupMember,
+  groupRoles,
+  GroupRole,
+  InsertGroupRole,
+  groupAnnouncements,
+  GroupAnnouncement,
+  InsertGroupAnnouncement,
+  groupChatMessages,
+  GroupChatMessage,
+  InsertGroupChatMessage,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -1483,9 +1492,12 @@ export async function getGroupMembers(groupId: number) {
       realName: users.realName,
       studentId: users.studentId,
       avatarUrl: users.avatarUrl,
+      roleId: groupMembers.roleId,
+      roleName: groupRoles.name,
     })
     .from(groupMembers)
     .innerJoin(users, eq(groupMembers.userId, users.id))
+    .leftJoin(groupRoles, eq(groupMembers.roleId, groupRoles.id))
     .where(eq(groupMembers.groupId, groupId))
     .orderBy(desc(groupMembers.joinedAt));
 }
@@ -1549,7 +1561,63 @@ export async function deleteGroupCalendarEvent(id: number, groupId: number) {
   return { success: true };
 }
 
-// * 사용자가 참여하고 있거나 리더인 그룹들의 모든 일정을 단일 조인 쿼리로 조회하는 함수
+// * 특정 사용자의 그룹 권한을 확인하는 함수
+export async function checkGroupPermissions(userId: number, groupId: number) {
+  const db = await getDb();
+  const permissions = {
+    isLeader: false,
+    canManageSchedule: false,
+    canManageNotice: false,
+    canViewPrivateEvent: false,
+    roleName: null as string | null,
+  };
+
+  if (!db) return permissions;
+
+  // 1. 그룹 마스터 정보 조회
+  const group = await getGroupById(groupId);
+  if (!group) return permissions;
+
+  // 2. 리더 여부 확인
+  if (group.leaderId === userId) {
+    permissions.isLeader = true;
+    permissions.canManageSchedule = true;
+    permissions.canManageNotice = true;
+    permissions.canViewPrivateEvent = true;
+    permissions.roleName = "리더";
+    return permissions;
+  }
+
+  // 3. 멤버십 및 지위 확인
+  const member = await db
+    .select()
+    .from(groupMembers)
+    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)))
+    .limit(1);
+
+  if (member.length === 0) return permissions; // 멤버 아님
+
+  const roleId = member[0].roleId;
+  if (!roleId) return permissions; // 일반 멤버 (특별 지위 없음)
+
+  // 4. 지위 권한 조회
+  const role = await db
+    .select()
+    .from(groupRoles)
+    .where(eq(groupRoles.id, roleId))
+    .limit(1);
+
+  if (role.length > 0) {
+    permissions.roleName = role[0].name;
+    permissions.canManageSchedule = role[0].canManageSchedule === 1;
+    permissions.canManageNotice = role[0].canManageNotice === 1;
+    permissions.canViewPrivateEvent = role[0].canViewPrivateEvent === 1;
+  }
+
+  return permissions;
+}
+
+// * 사용자가 참여하고 있거나 리더인 그룹들의 모든 일정을 조회하는 함수 (비밀 일정 권한에 따라 필터링)
 export async function listUserGroupCalendarEvents(userId: number) {
   const db = await getDb();
   if (!db) return [];
@@ -1557,15 +1625,31 @@ export async function listUserGroupCalendarEvents(userId: number) {
   const groupIds = await getUserGroupIds(userId);
   if (groupIds.length === 0) return [];
 
-  return db
-    .select({
-      event: calendarEvents,
-      groupName: groups.name,
-    })
-    .from(calendarEvents)
-    .innerJoin(groups, eq(calendarEvents.groupId, groups.id))
-    .where(inArray(calendarEvents.groupId, groupIds))
-    .orderBy(calendarEvents.startDate);
+  const allEvents: any[] = [];
+
+  for (const groupId of groupIds) {
+    const perm = await checkGroupPermissions(userId, groupId);
+    const hasPrivateAccess = perm.isLeader || perm.canViewPrivateEvent;
+
+    const conditions = [eq(calendarEvents.groupId, groupId)];
+    if (!hasPrivateAccess) {
+      conditions.push(eq(calendarEvents.isPrivate, 0));
+    }
+
+    const events = await db
+      .select({
+        event: calendarEvents,
+        groupName: groups.name,
+      })
+      .from(calendarEvents)
+      .innerJoin(groups, eq(calendarEvents.groupId, groups.id))
+      .where(and(...conditions))
+      .orderBy(calendarEvents.startDate);
+
+    allEvents.push(...events);
+  }
+
+  return allEvents;
 }
 
 // * 모든 그룹 목록을 조회하는 함수 (관리자용)
@@ -1597,13 +1681,202 @@ export async function deleteGroup(groupId: number) {
   // 2. group_members 테이블에서 멤버 매핑 제거
   await db.delete(groupMembers).where(eq(groupMembers.groupId, groupId));
 
-  // 3. calendar_events 테이블에서 해당 그룹 일정 삭제
+  // 3. group_roles 테이블에서 지위 정보 제거
+  await db.delete(groupRoles).where(eq(groupRoles.groupId, groupId));
+
+  // 4. group_announcements 테이블에서 공지사항 제거
+  await db.delete(groupAnnouncements).where(eq(groupAnnouncements.groupId, groupId));
+
+  // 5. group_chat_messages 테이블에서 채팅 내역 제거
+  await db.delete(groupChatMessages).where(eq(groupChatMessages.groupId, groupId));
+
+  // 6. calendar_events 테이블에서 해당 그룹 일정 삭제
   await db.delete(calendarEvents).where(eq(calendarEvents.groupId, groupId));
 
-  // 4. groups 테이블에서 그룹 삭제
+  // 7. groups 테이블에서 그룹 삭제
   await db.delete(groups).where(eq(groups.id, groupId));
 
   return { success: true };
+}
+
+// ─── 그룹 추가 기능 (커스텀 지위/권한, 대화, 공지) ───────────────────────────────────
+
+// * 그룹 멤버 강제 연동 해제 (탈퇴/추방)
+export async function removeGroupMember(groupId: number, userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  await db
+    .delete(groupMembers)
+    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)));
+}
+
+// * 그룹 멤버에게 지위(Role) 지정
+export async function assignMemberRole(groupId: number, userId: number, roleId: number | null) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  await db
+    .update(groupMembers)
+    .set({ roleId })
+    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)));
+}
+
+// * 특정 그룹에 정의된 모든 커스텀 지위 목록 조회
+export async function getGroupRoles(groupId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(groupRoles)
+    .where(eq(groupRoles.groupId, groupId))
+    .orderBy(groupRoles.createdAt);
+}
+
+// * 새로운 그룹 지위(Role) 생성
+export async function createGroupRole(data: InsertGroupRole) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  const result = await db.insert(groupRoles).values(data).returning();
+  return result[0];
+}
+
+// * 그룹 지위(Role) 삭제 및 관련 멤버 초기화
+export async function deleteGroupRole(roleId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  // 1. 해당 지위가 부여된 멤버들을 지위 없음(일반멤버) 상태로 리셋
+  await db.update(groupMembers).set({ roleId: null }).where(eq(groupMembers.roleId, roleId));
+  // 2. 지위 마스터에서 제거
+  await db.delete(groupRoles).where(eq(groupRoles.id, roleId));
+}
+
+// * 그룹 지위(Role) 권한 정보 수정
+export async function updateGroupRole(roleId: number, data: Partial<InsertGroupRole>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  const result = await db
+    .update(groupRoles)
+    .set(data)
+    .where(eq(groupRoles.id, roleId))
+    .returning();
+  return result[0];
+}
+
+// * 사용자가 연동되어 있는(리더 혹은 멤버로 가입된) 모든 그룹 상세 정보 목록 조회 (지위 정보 포함)
+export async function getUserJoinedAndLedGroups(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+
+  // 1. 연동된 그룹 ID 목록
+  const groupIds = await getUserGroupIds(userId);
+  if (groupIds.length === 0) return [];
+
+  // 2. 그룹 및 리더 상세 정보 조회
+  const result = await db
+    .select({
+      id: groups.id,
+      name: groups.name,
+      leaderId: groups.leaderId,
+      leaderName: users.name,
+      accessKey: groups.accessKey,
+      createdAt: groups.createdAt,
+    })
+    .from(groups)
+    .leftJoin(users, eq(groups.leaderId, users.id))
+    .where(inArray(groups.id, groupIds))
+    .orderBy(desc(groups.createdAt));
+
+  // 각 그룹별 멤버 수 계산 및 병합
+  const groupsWithDetails = await Promise.all(
+    result.map(async (g) => {
+      const mCount = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(groupMembers)
+        .where(eq(groupMembers.groupId, g.id));
+      
+      const userRoleObj = await checkGroupPermissions(userId, g.id);
+
+      return {
+        ...g,
+        memberCount: Number(mCount[0]?.count || 0),
+        userRole: userRoleObj.roleName,
+        isLeader: userRoleObj.isLeader,
+        canManageSchedule: userRoleObj.canManageSchedule,
+        canManageNotice: userRoleObj.canManageNotice,
+        canViewPrivateEvent: userRoleObj.canViewPrivateEvent,
+      };
+    })
+  );
+
+  return groupsWithDetails;
+}
+
+// * 그룹의 모든 공지사항 조회
+export async function getGroupAnnouncements(groupId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      id: groupAnnouncements.id,
+      groupId: groupAnnouncements.groupId,
+      title: groupAnnouncements.title,
+      content: groupAnnouncements.content,
+      createdAt: groupAnnouncements.createdAt,
+      authorId: users.id,
+      authorName: users.name,
+      authorRealName: users.realName,
+      authorAvatarUrl: users.avatarUrl,
+    })
+    .from(groupAnnouncements)
+    .innerJoin(users, eq(groupAnnouncements.authorId, users.id))
+    .where(eq(groupAnnouncements.groupId, groupId))
+    .orderBy(desc(groupAnnouncements.createdAt));
+}
+
+// * 새로운 공지사항 생성
+export async function createGroupAnnouncement(data: InsertGroupAnnouncement) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  const result = await db.insert(groupAnnouncements).values(data).returning();
+  return result[0];
+}
+
+// * 공지사항 삭제
+export async function deleteGroupAnnouncement(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  await db.delete(groupAnnouncements).where(eq(groupAnnouncements.id, id));
+}
+
+// * 그룹 채팅방 최근 메시지 목록 조회
+export async function getGroupChatMessages(groupId: number, limit = 100) {
+  const db = await getDb();
+  if (!db) return [];
+  const msgs = await db
+    .select({
+      id: groupChatMessages.id,
+      groupId: groupChatMessages.groupId,
+      content: groupChatMessages.content,
+      createdAt: groupChatMessages.createdAt,
+      senderId: users.id,
+      senderName: users.name,
+      senderRealName: users.realName,
+      senderAvatarUrl: users.avatarUrl,
+    })
+    .from(groupChatMessages)
+    .innerJoin(users, eq(groupChatMessages.senderId, users.id))
+    .where(eq(groupChatMessages.groupId, groupId))
+    .orderBy(desc(groupChatMessages.createdAt))
+    .limit(limit);
+  
+  return msgs.reverse(); // 오름차순(시간 흐름 순)으로 정합성 정렬
+}
+
+// * 그룹 채팅방 메시지 전송
+export async function createGroupChatMessage(data: InsertGroupChatMessage) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+  const result = await db.insert(groupChatMessages).values(data).returning();
+  return result[0];
 }
 
 

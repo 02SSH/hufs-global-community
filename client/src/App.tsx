@@ -20,6 +20,7 @@ import CalendarPage from "./pages/CalendarPage";
 import Admin from "./pages/Admin";
 import Messages from "./pages/Messages";
 import BlockManage from "./pages/BlockManage";
+import GroupHub from "./pages/GroupHub";
 import OnboardingEmail from "./pages/onboarding/Email";
 import OnboardingVerify from "./pages/onboarding/Verify";
 import OnboardingProfile from "./pages/onboarding/Profile";
@@ -97,6 +98,7 @@ function Router() {
       <Route path="/user/:id" component={UserProfile} />
       <Route path="/mypage" component={MyPage} />
       <Route path="/calendar" component={CalendarPage} />
+      <Route path="/groups" component={GroupHub} />
       <Route path="/admin" component={Admin} />
       <Route path="/messages" component={Messages} />
       <Route path="/blocks" component={BlockManage} />

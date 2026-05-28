@@ -25,6 +25,7 @@ import {
   Key,
   Users,
   Loader2,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -43,6 +44,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { motion, AnimatePresence } from "framer-motion";
 
 type CalendarCategory = "academic" | "personal" | "holiday" | "recruitment" | "group";
@@ -123,6 +125,8 @@ export default function CalendarPage() {
   // 그룹 일정 관련 추가 상태
   const [newCategory, setNewCategory] = useState<"personal" | "group">("personal");
   const [newGroupId, setNewGroupId] = useState<number | null>(null);
+  const [newIsPrivate, setNewIsPrivate] = useState(false);
+  const [editIsPrivate, setEditIsPrivate] = useState(false);
   const [accessKey, setAccessKey] = useState("");
 
   // tRPC 쿼리 및 뮤테이션
@@ -183,10 +187,15 @@ export default function CalendarPage() {
     },
   });
 
-  // 내가 리더인 그룹 조회
-  const { data: myGroups = [] } = trpc.group.myGroups.useQuery(undefined, {
+  // 연동되어 있는 참여 그룹 목록 조회
+  const { data: myJoinedGroups = [] } = trpc.group.myJoinedGroups.useQuery(undefined, {
     enabled: isAuthenticated,
   });
+
+  // 편집/작성 권한이 있는 그룹 목록 필터링
+  const manageableGroups = myJoinedGroups.filter(
+    (g) => g.isLeader || g.canManageSchedule || user?.role === "admin"
+  );
 
   // 그룹 일정 생성 뮤테이션
   const createGroupEventMutation = trpc.group.createEvent.useMutation({
@@ -261,6 +270,7 @@ export default function CalendarPage() {
     setNewDescription("");
     setNewStartDate(format(new Date(), "yyyy-MM-dd"));
     setNewEndDate(format(new Date(), "yyyy-MM-dd"));
+    setNewIsPrivate(false);
   };
 
   const handleDayClick = (date: Date) => {
@@ -290,6 +300,7 @@ export default function CalendarPage() {
         description: newDescription || undefined,
         startDate: newStartDate,
         endDate: newEndDate,
+        isPrivate: newIsPrivate ? 1 : 0,
       });
     } else {
       createMutation.mutate({
@@ -317,6 +328,7 @@ export default function CalendarPage() {
         description: editDescription || undefined,
         startDate: editStartDate,
         endDate: editEndDate,
+        isPrivate: editIsPrivate ? 1 : 0,
       });
     } else {
       updateMutation.mutate({
@@ -350,6 +362,7 @@ export default function CalendarPage() {
     setEditDescription(selectedEvent.description || "");
     setEditStartDate(format(new Date(selectedEvent.startDate), "yyyy-MM-dd"));
     setEditEndDate(format(new Date(selectedEvent.endDate), "yyyy-MM-dd"));
+    setEditIsPrivate(selectedEvent.isPrivate === 1);
     setIsEditing(true);
   };
 
@@ -921,15 +934,15 @@ export default function CalendarPage() {
                 </div>
               </form>
 
-              {/* 내가 리더인 그룹 목록 표시 (리더인 경우에만 렌더링) */}
-              {myGroups.length > 0 && (
+              {/* 내가 스케줄을 관리하는 그룹 목록 표시 */}
+              {manageableGroups.length > 0 && (
                 <div className="mt-5 pt-4 border-t border-border/40 space-y-2">
                   <h3 className="text-xs font-black text-foreground flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5 text-primary" />
                     내가 스케줄을 관리하는 그룹
                   </h3>
                   <div className="space-y-1.5 max-h-[120px] overflow-y-auto pr-1">
-                    {myGroups.map((g) => (
+                    {manageableGroups.map((g) => (
                       <div 
                         key={g.id} 
                         className="flex items-center justify-between p-2 rounded-lg bg-muted/40 border border-border/50 text-[11px]"
@@ -974,7 +987,7 @@ export default function CalendarPage() {
             </DialogHeader>
 
             <form onSubmit={handleAddSubmit} className="space-y-4 py-2">
-              {myGroups.length > 0 && (
+              {manageableGroups.length > 0 && (
                 <div className="space-y-1.5 bg-muted/40 p-3 rounded-xl border border-border/60">
                   <label className="text-xs font-black text-foreground">일정 유형 선택</label>
                   <div className="flex gap-2">
@@ -997,8 +1010,8 @@ export default function CalendarPage() {
                       type="button"
                       onClick={() => {
                         setNewCategory("group");
-                        if (myGroups.length > 0 && !newGroupId) {
-                          setNewGroupId(myGroups[0].id);
+                        if (manageableGroups.length > 0 && !newGroupId) {
+                          setNewGroupId(manageableGroups[0].id);
                         }
                       }}
                       className={cn(
@@ -1013,19 +1026,40 @@ export default function CalendarPage() {
                   </div>
 
                   {newCategory === "group" && (
-                    <div className="mt-2 space-y-1">
-                      <label className="text-[10px] font-bold text-muted-foreground">대상 그룹 선택</label>
-                      <select
-                        value={newGroupId || ""}
-                        onChange={(e) => setNewGroupId(Number(e.target.value))}
-                        className="w-full h-9 px-2 rounded-lg border border-input bg-card text-foreground font-semibold text-xs outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all"
-                      >
-                        {myGroups.map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.name}
-                          </option>
-                        ))}
-                      </select>
+                    <div className="mt-2 space-y-2">
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-muted-foreground">대상 그룹 선택</label>
+                        <select
+                          value={newGroupId || ""}
+                          onChange={(e) => setNewGroupId(Number(e.target.value))}
+                          className="w-full h-9 px-2 rounded-lg border border-input bg-card text-foreground font-semibold text-xs outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all"
+                        >
+                          {manageableGroups.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* 비밀 일정 지정 토글 */}
+                      {(() => {
+                        const selectedNewGroupObj = manageableGroups.find(g => g.id === newGroupId);
+                        const canWritePrivateInNewGroup = selectedNewGroupObj?.isLeader || selectedNewGroupObj?.canViewPrivateEvent || user?.role === 'admin';
+                        if (!canWritePrivateInNewGroup) return null;
+                        return (
+                          <div className="flex items-center justify-between p-3 py-2.5 bg-amber-50/20 border border-amber-200/40 rounded-xl mt-3">
+                            <div className="flex items-start gap-2.5">
+                              <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                              <div className="text-left">
+                                <span className="text-[11px] font-black text-amber-800">이 일정을 비밀 일정으로 지정</span>
+                                <p className="text-[9px] font-semibold text-amber-700/70 mt-0.5 leading-snug">운영진과 리더에게만 노출되고 일반 단원들에게는 가려집니다.</p>
+                              </div>
+                            </div>
+                            <Switch checked={newIsPrivate} onCheckedChange={setNewIsPrivate} className="shrink-0" />
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>
@@ -1106,9 +1140,16 @@ export default function CalendarPage() {
                     <>
                       <DialogHeader className="border-b border-border/40 pb-3">
                         <div className="flex items-center justify-between mb-2">
-                          <Badge className={cn("font-bold text-xs", CATEGORY_CONFIG[selectedEvent.category].badgeClass)}>
-                            {CATEGORY_CONFIG[selectedEvent.category].label}
-                          </Badge>
+                          <div className="flex items-center gap-2">
+                            <Badge className={cn("font-bold text-xs", CATEGORY_CONFIG[selectedEvent.category].badgeClass)}>
+                              {CATEGORY_CONFIG[selectedEvent.category].label}
+                            </Badge>
+                            {selectedEvent.isPrivate === 1 && (
+                              <Badge variant="outline" className="bg-amber-100/50 border-amber-300 text-amber-700 text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1 select-none shrink-0">
+                                <Lock className="w-3 h-3 shrink-0" /> 비밀 일정
+                              </Badge>
+                            )}
+                          </div>
                           <span className="text-xs text-muted-foreground flex items-center gap-1">
                             <Clock className="w-3.5 h-3.5" />
                             {format(new Date(selectedEvent.startDate), "yyyy.MM.dd")}
@@ -1143,7 +1184,7 @@ export default function CalendarPage() {
                       </div>
 
                       <DialogFooter className="pt-4 flex justify-between gap-2 border-t border-border/40 mt-6">
-                        {selectedEvent.category === "personal" || (selectedEvent.category === "group" && (myGroups.some((g) => g.id === selectedEvent.groupId) || user?.role === "admin")) ? (
+                        {selectedEvent.category === "personal" || (selectedEvent.category === "group" && (manageableGroups.some((g) => g.id === selectedEvent.groupId) || user?.role === "admin")) ? (
                           <>
                             <div className="flex gap-2">
                               <Button
@@ -1242,6 +1283,25 @@ export default function CalendarPage() {
                           maxLength={500}
                         />
                       </div>
+
+                      {/* 비밀 일정 토글 */}
+                      {selectedEvent.category === "group" && (() => {
+                        const selectedEditGroupObj = manageableGroups.find(g => g.id === selectedEvent.groupId);
+                        const canEditPrivateInGroup = selectedEditGroupObj?.isLeader || selectedEditGroupObj?.canViewPrivateEvent || user?.role === 'admin';
+                        if (!canEditPrivateInGroup) return null;
+                        return (
+                          <div className="flex items-center justify-between p-3 py-2.5 bg-amber-50/20 border border-amber-200/40 rounded-xl">
+                            <div className="flex items-start gap-2.5">
+                              <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                              <div className="text-left">
+                                <span className="text-[11px] font-black text-amber-800">이 일정을 비밀 일정으로 지정</span>
+                                <p className="text-[9px] font-semibold text-amber-700/70 mt-0.5 leading-snug">운영진과 리더에게만 노출되고 일반 단원들에게는 가려집니다.</p>
+                              </div>
+                            </div>
+                            <Switch checked={editIsPrivate} onCheckedChange={setEditIsPrivate} className="shrink-0" />
+                          </div>
+                        );
+                      })()}
 
                       <DialogFooter className="pt-4 flex gap-2 justify-end">
                         <Button

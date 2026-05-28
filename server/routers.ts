@@ -57,6 +57,19 @@ import {
   listUserGroupCalendarEvents,
   getAllGroups,
   deleteGroup,
+  checkGroupPermissions,
+  removeGroupMember,
+  assignMemberRole,
+  getGroupRoles,
+  createGroupRole,
+  deleteGroupRole,
+  updateGroupRole,
+  getUserJoinedAndLedGroups,
+  getGroupAnnouncements,
+  createGroupAnnouncement,
+  deleteGroupAnnouncement,
+  getGroupChatMessages,
+  createGroupChatMessage,
 } from "./db";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -829,14 +842,14 @@ export const appRouter = router({
 
         const result = await updateApplicationStatus(input.applicationId, input.status, input.rejectReason);
 
-        // 합격(수락)인 경우 모집글에 연동된 그룹이 있다면 멤버로 자동 등록
-        if (input.status === "수락" && post.post.groupId) {
-          try {
-            await autoJoinGroupMember(app.applicantId, post.post.groupId);
-          } catch (err) {
-            console.error("[application.updateStatus] 그룹 자동 멤버 가입 실패:", err);
-          }
-        }
+        // [요구사항 1] 합격(수락)인 경우 자동으로 그룹 멤버로 자동 등록되는 로직을 수행하지 않도록 주석 처리함.
+        // if (input.status === "수락" && post.post.groupId) {
+        //   try {
+        //     await autoJoinGroupMember(app.applicantId, post.post.groupId);
+        //   } catch (err) {
+        //     console.error("[application.updateStatus] 그룹 자동 멤버 가입 실패:", err);
+        //   }
+        // }
 
         return result;
       }),
@@ -912,6 +925,7 @@ export const appRouter = router({
               startDate: ge.event.startDate,
               endDate: ge.event.endDate,
               category: ge.event.category, // "group" 카테고리 또는 개별 카테고리 사용 가능
+              isPrivate: ge.event.isPrivate,
             });
           });
         } catch (err) {
@@ -1225,7 +1239,7 @@ export const appRouter = router({
         });
       }),
 
-    // 그룹 일정 생성 (리더 전용)
+    // 그룹 일정 생성 (리더 또는 스케줄 권한자 전용)
     createEvent: protectedVerifiedProcedure
       .input(
         z.object({
@@ -1234,14 +1248,19 @@ export const appRouter = router({
           description: z.string().max(1000).optional(),
           startDate: z.string(),
           endDate: z.string(),
+          isPrivate: z.number().default(0),
         })
       )
       .mutation(async ({ ctx, input }) => {
         const group = await getGroupById(input.groupId);
         if (!group) throw new TRPCError({ code: "NOT_FOUND", message: "그룹을 찾을 수 없습니다." });
-        if (group.leaderId !== ctx.user.id && ctx.user.role !== "admin") {
-          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 리더만 일정을 생성할 수 있습니다." });
+        
+        const perm = await checkGroupPermissions(ctx.user.id, input.groupId);
+        const canManage = perm.isLeader || perm.canManageSchedule || ctx.user.role === "admin";
+        if (!canManage) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 리더 또는 일정 관리 권한자만 일정을 생성할 수 있습니다." });
         }
+
         return createGroupCalendarEvent({
           groupId: input.groupId,
           title: input.title,
@@ -1249,10 +1268,11 @@ export const appRouter = router({
           startDate: new Date(input.startDate),
           endDate: new Date(input.endDate),
           category: "group",
+          isPrivate: input.isPrivate,
         });
       }),
 
-    // 그룹 일정 수정 (리더 전용)
+    // 그룹 일정 수정 (리더 또는 스케줄 권한자 전용)
     updateEvent: protectedVerifiedProcedure
       .input(
         z.object({
@@ -1262,32 +1282,227 @@ export const appRouter = router({
           description: z.string().max(1000).optional(),
           startDate: z.string(),
           endDate: z.string(),
+          isPrivate: z.number().default(0),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const group = await getGroupById(input.groupId);
+        if (!group) throw new TRPCError({ code: "NOT_FOUND", message: "그룹을 찾을 수 없습니다." });
+        
+        const perm = await checkGroupPermissions(ctx.user.id, input.groupId);
+        const canManage = perm.isLeader || perm.canManageSchedule || ctx.user.role === "admin";
+        if (!canManage) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 리더 또는 일정 관리 권한자만 일정을 수정할 수 있습니다." });
+        }
+
+        return updateGroupCalendarEvent(input.id, input.groupId, {
+          title: input.title,
+          description: input.description ?? null,
+          startDate: new Date(input.startDate),
+          endDate: new Date(input.endDate),
+          isPrivate: input.isPrivate,
+        });
+      }),
+
+    // 그룹 일정 삭제 (리더 또는 스케줄 권한자 전용)
+    deleteEvent: protectedVerifiedProcedure
+      .input(z.object({ id: z.number(), groupId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const group = await getGroupById(input.groupId);
+        if (!group) throw new TRPCError({ code: "NOT_FOUND", message: "그룹을 찾을 수 없습니다." });
+        
+        const perm = await checkGroupPermissions(ctx.user.id, input.groupId);
+        const canManage = perm.isLeader || perm.canManageSchedule || ctx.user.role === "admin";
+        if (!canManage) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 리더 또는 일정 관리 권한자만 일정을 삭제할 수 있습니다." });
+        }
+        return deleteGroupCalendarEvent(input.id, input.groupId);
+      }),
+
+    // 내가 가입해 있거나 리더인 모든 그룹 조회 (멤버 수, 지위 명칭 포함)
+    myJoinedGroups: protectedVerifiedProcedure.query(async ({ ctx }) => {
+      return getUserJoinedAndLedGroups(ctx.user.id);
+    }),
+
+    // 특정 그룹에서 멤버 연동 해제 (리더 전용)
+    removeMember: protectedVerifiedProcedure
+      .input(z.object({ groupId: z.number(), userId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const group = await getGroupById(input.groupId);
+        if (!group) throw new TRPCError({ code: "NOT_FOUND", message: "그룹을 찾을 수 없습니다." });
+        if (group.leaderId !== ctx.user.id && ctx.user.role !== "admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 리더만 멤버 일정을 강제 연동 해제할 수 있습니다." });
+        }
+        await removeGroupMember(input.groupId, input.userId);
+        return { success: true };
+      }),
+
+    // 특정 그룹의 지위(역할) 목록 조회
+    listRoles: protectedVerifiedProcedure
+      .input(z.object({ groupId: z.number() }))
+      .query(async ({ ctx, input }) => {
+        const perm = await checkGroupPermissions(ctx.user.id, input.groupId);
+        if (!perm.isLeader && !perm.roleName && ctx.user.role !== "admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 멤버만 지위 목록을 조회할 수 있습니다." });
+        }
+        return getGroupRoles(input.groupId);
+      }),
+
+    // 특정 그룹에 신규 지위(역할) 생성 (리더 전용)
+    createRole: protectedVerifiedProcedure
+      .input(
+        z.object({
+          groupId: z.number(),
+          name: z.string().min(1, "지위 이름을 입력해주세요.").max(50),
+          canManageSchedule: z.number().default(0),
+          canManageNotice: z.number().default(0),
+          canViewPrivateEvent: z.number().default(0),
         })
       )
       .mutation(async ({ ctx, input }) => {
         const group = await getGroupById(input.groupId);
         if (!group) throw new TRPCError({ code: "NOT_FOUND", message: "그룹을 찾을 수 없습니다." });
         if (group.leaderId !== ctx.user.id && ctx.user.role !== "admin") {
-          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 리더만 일정을 수정할 수 있습니다." });
+          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 리더만 새로운 지위를 생성할 수 있습니다." });
         }
-        return updateGroupCalendarEvent(input.id, input.groupId, {
-          title: input.title,
-          description: input.description ?? null,
-          startDate: new Date(input.startDate),
-          endDate: new Date(input.endDate),
-        });
+        return createGroupRole(input);
       }),
 
-    // 그룹 일정 삭제 (리더 전용)
-    deleteEvent: protectedVerifiedProcedure
-      .input(z.object({ id: z.number(), groupId: z.number() }))
+    // 특정 그룹의 지위 권한 정보 수정 (리더 전용)
+    updateRole: protectedVerifiedProcedure
+      .input(
+        z.object({
+          groupId: z.number(),
+          roleId: z.number(),
+          data: z.object({
+            name: z.string().min(1).max(50).optional(),
+            canManageSchedule: z.number().optional(),
+            canManageNotice: z.number().optional(),
+            canViewPrivateEvent: z.number().optional(),
+          }),
+        })
+      )
       .mutation(async ({ ctx, input }) => {
         const group = await getGroupById(input.groupId);
         if (!group) throw new TRPCError({ code: "NOT_FOUND", message: "그룹을 찾을 수 없습니다." });
         if (group.leaderId !== ctx.user.id && ctx.user.role !== "admin") {
-          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 리더만 일정을 삭제할 수 있습니다." });
+          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 리더만 지위를 수정할 수 있습니다." });
         }
-        return deleteGroupCalendarEvent(input.id, input.groupId);
+        return updateGroupRole(input.roleId, input.data);
+      }),
+
+    // 특정 그룹의 지위 제거 (리더 전용)
+    deleteRole: protectedVerifiedProcedure
+      .input(z.object({ groupId: z.number(), roleId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const group = await getGroupById(input.groupId);
+        if (!group) throw new TRPCError({ code: "NOT_FOUND", message: "그룹을 찾을 수 없습니다." });
+        if (group.leaderId !== ctx.user.id && ctx.user.role !== "admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 리더만 지위를 삭제할 수 있습니다." });
+        }
+        await deleteGroupRole(input.roleId);
+        return { success: true };
+      }),
+
+    // 멤버에게 특정 지위(역할) 부여 (리더 전용)
+    assignRole: protectedVerifiedProcedure
+      .input(z.object({ groupId: z.number(), userId: z.number(), roleId: z.number().nullable() }))
+      .mutation(async ({ ctx, input }) => {
+        const group = await getGroupById(input.groupId);
+        if (!group) throw new TRPCError({ code: "NOT_FOUND", message: "그룹을 찾을 수 없습니다." });
+        if (group.leaderId !== ctx.user.id && ctx.user.role !== "admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 리더만 지위를 부여할 수 있습니다." });
+        }
+        await assignMemberRole(input.groupId, input.userId, input.roleId);
+        return { success: true };
+      }),
+
+    // 현재 사용자의 특정 그룹 권한 정보 확인
+    checkPermissions: protectedVerifiedProcedure
+      .input(z.object({ groupId: z.number() }))
+      .query(async ({ ctx, input }) => {
+        return checkGroupPermissions(ctx.user.id, input.groupId);
+      }),
+
+    // 그룹 내 공지사항 목록 조회
+    listAnnouncements: protectedVerifiedProcedure
+      .input(z.object({ groupId: z.number() }))
+      .query(async ({ ctx, input }) => {
+        const perm = await checkGroupPermissions(ctx.user.id, input.groupId);
+        if (!perm.isLeader && !perm.roleName && ctx.user.role !== "admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 소속 인원만 공지사항을 열람할 수 있습니다." });
+        }
+        return getGroupAnnouncements(input.groupId);
+      }),
+
+    // 그룹 내 신규 공지사항 작성 (리더 또는 공지권한자 전용)
+    createAnnouncement: protectedVerifiedProcedure
+      .input(
+        z.object({
+          groupId: z.number(),
+          title: z.string().min(1, "제목을 입력해주세요.").max(200),
+          content: z.string().min(1, "내용을 입력해주세요."),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const group = await getGroupById(input.groupId);
+        if (!group) throw new TRPCError({ code: "NOT_FOUND", message: "그룹을 찾을 수 없습니다." });
+
+        const perm = await checkGroupPermissions(ctx.user.id, input.groupId);
+        const canNotice = perm.isLeader || perm.canManageNotice || ctx.user.role === "admin";
+        if (!canNotice) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "공지사항 작성 권한이 없습니다." });
+        }
+
+        return createGroupAnnouncement({
+          groupId: input.groupId,
+          authorId: ctx.user.id,
+          title: input.title,
+          content: input.content,
+        });
+      }),
+
+    // 공지사항 삭제 (리더 또는 공지권한자 전용)
+    deleteAnnouncement: protectedVerifiedProcedure
+      .input(z.object({ groupId: z.number(), id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const group = await getGroupById(input.groupId);
+        if (!group) throw new TRPCError({ code: "NOT_FOUND", message: "그룹을 찾을 수 없습니다." });
+
+        const perm = await checkGroupPermissions(ctx.user.id, input.groupId);
+        const canNotice = perm.isLeader || perm.canManageNotice || ctx.user.role === "admin";
+        if (!canNotice) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "공지사항 삭제 권한이 없습니다." });
+        }
+
+        await deleteGroupAnnouncement(input.id);
+        return { success: true };
+      }),
+
+    // 그룹 대화방 메시지 목록 조회
+    listChatMessages: protectedVerifiedProcedure
+      .input(z.object({ groupId: z.number(), limit: z.number().int().min(1).max(200).optional() }))
+      .query(async ({ ctx, input }) => {
+        const perm = await checkGroupPermissions(ctx.user.id, input.groupId);
+        if (!perm.isLeader && !perm.roleName && ctx.user.role !== "admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 소속 인원만 대화방에 참여할 수 있습니다." });
+        }
+        return getGroupChatMessages(input.groupId, input.limit ?? 100);
+      }),
+
+    // 그룹 대화방 메시지 전송
+    sendChatMessage: protectedVerifiedProcedure
+      .input(z.object({ groupId: z.number(), content: z.string().min(1).max(2000) }))
+      .mutation(async ({ ctx, input }) => {
+        const perm = await checkGroupPermissions(ctx.user.id, input.groupId);
+        if (!perm.isLeader && !perm.roleName && ctx.user.role !== "admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "그룹 소속 인원만 대화를 나눌 수 있습니다." });
+        }
+        return createGroupChatMessage({
+          groupId: input.groupId,
+          senderId: ctx.user.id,
+          content: input.content,
+        });
       }),
   }),
 });

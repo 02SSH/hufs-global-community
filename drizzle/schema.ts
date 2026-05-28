@@ -375,6 +375,7 @@ export const calendarEvents = pgTable("calendar_events", {
   category: varchar("category", { length: 50 })
     .$type<"academic" | "personal" | "holiday" | "group">()
     .notNull(),
+  isPrivate: integer("isPrivate").default(0).notNull(), // 0: 공개일정, 1: 비밀일정 (운영진 열람 권한 필수)
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
@@ -397,16 +398,62 @@ export type Group = typeof groups.$inferSelect;
 export type InsertGroup = typeof groups.$inferInsert;
 
 // ============================================================================
+// 그룹 지위/역할 권한 관리
+// ============================================================================
+export const groupRoles = pgTable("group_roles", {
+  id: serial("id").primaryKey(),
+  groupId: integer("groupId").notNull(),
+  name: varchar("name", { length: 50 }).notNull(),
+  canManageSchedule: integer("canManageSchedule").default(0).notNull(), // 0: 불가능, 1: 가능
+  canManageNotice: integer("canManageNotice").default(0).notNull(),     // 0: 불가능, 1: 가능
+  canViewPrivateEvent: integer("canViewPrivateEvent").default(0).notNull(), // 0: 불가능, 1: 가능
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type GroupRole = typeof groupRoles.$inferSelect;
+export type InsertGroupRole = typeof groupRoles.$inferInsert;
+
+// ============================================================================
 // 그룹 멤버십 (그룹 가입 매핑)
 // ============================================================================
 export const groupMembers = pgTable("group_members", {
   id: serial("id").primaryKey(),
   userId: integer("userId").notNull(),
   groupId: integer("groupId").notNull(),
+  roleId: integer("roleId"), // group_roles.id 외래키 (Null 이면 일반 멤버)
   joinedAt: timestamp("joinedAt").defaultNow().notNull(),
 });
 
 export type GroupMember = typeof groupMembers.$inferSelect;
 export type InsertGroupMember = typeof groupMembers.$inferInsert;
+
+// ============================================================================
+// 그룹 공지사항 (Announcements)
+// ============================================================================
+export const groupAnnouncements = pgTable("group_announcements", {
+  id: serial("id").primaryKey(),
+  groupId: integer("groupId").notNull(),
+  authorId: integer("authorId").notNull(),
+  title: varchar("title", { length: 200 }).notNull(),
+  content: text("content").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type GroupAnnouncement = typeof groupAnnouncements.$inferSelect;
+export type InsertGroupAnnouncement = typeof groupAnnouncements.$inferInsert;
+
+// ============================================================================
+// 그룹 단톡 대화방 메시지 (Group Chat Messages)
+// ============================================================================
+export const groupChatMessages = pgTable("group_chat_messages", {
+  id: serial("id").primaryKey(),
+  groupId: integer("groupId").notNull(),
+  senderId: integer("senderId").notNull(),
+  content: text("content").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type GroupChatMessage = typeof groupChatMessages.$inferSelect;
+export type InsertGroupChatMessage = typeof groupChatMessages.$inferInsert;
 
 

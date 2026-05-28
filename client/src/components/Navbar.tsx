@@ -140,6 +140,14 @@ export default function Navbar() {
                       </Link>
                     </DropdownMenuItem>
 
+                    {/* 그룹 소통/일정 링크 */}
+                    <DropdownMenuItem asChild>
+                      <Link href="/groups" className="flex items-center gap-2 cursor-pointer">
+                        <Users className="w-4 h-4" />
+                        그룹 소통/일정
+                      </Link>
+                    </DropdownMenuItem>
+
                     {/* 메시지 링크 */}
                     <DropdownMenuItem asChild>
                       <Link href="/messages" className="flex items-center gap-2 cursor-pointer">
