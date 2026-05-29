@@ -1,4 +1,5 @@
 import Navbar from "./Navbar";
+import Logo from "@/components/Logo";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -14,10 +15,10 @@ export default function Layout({ children, className = "" }: LayoutProps) {
         <div className="container py-8">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded bg-primary flex items-center justify-center">
-                <span className="text-white font-black text-xs">H</span>
-              </div>
-              <span className="text-sm font-semibold text-foreground">HUFSquare</span>
+              <Logo size={26} />
+              <span className="font-black tracking-tight text-[#0F2547] dark:text-slate-100 text-sm">
+                HUFSquare
+              </span>
             </div>
             <p className="text-xs text-muted-foreground">
               한국외국어대학교 글로벌 캠퍼스 교내 커뮤니티 플랫폼

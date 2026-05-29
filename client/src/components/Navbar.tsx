@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { Button } from "@/components/ui/button";
+import Logo from "@/components/Logo";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -63,11 +64,11 @@ export default function Navbar() {
         <div className="flex items-center justify-between h-16">
           
           {/* 1. 서비스 로고 섹션 */}
-          <Link href="/" className="flex items-center gap-2 no-underline">
-            <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
-              <span className="text-white font-black text-sm">H</span>
-            </div>
-            <span className="hidden sm:block font-black text-foreground text-sm">HUFSquare</span>
+          <Link href="/" className="flex items-center gap-2.5 no-underline group">
+            <Logo size={34} className="transition-transform group-hover:scale-105 duration-200" />
+            <span className="hidden sm:block font-black tracking-tight text-[#0F2547] dark:text-slate-100 text-lg transition-colors duration-200">
+              HUFSquare
+            </span>
           </Link>
 
           <nav className="hidden md:flex items-center gap-1"></nav>
