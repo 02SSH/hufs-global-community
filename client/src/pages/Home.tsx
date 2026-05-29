@@ -223,24 +223,24 @@ export default function Home() {
                     <GraduationCap className="w-4 h-4 text-teal-400" />
                     한국외대 공식 사이트 목록
                   </div>
-                  <ul className="text-xs text-slate-305 space-y-2 font-bold">
+                  <ul className="text-xs text-slate-200 space-y-2.5 font-bold">
                     <li className="flex items-center justify-between hover:text-teal-300 transition-colors">
-                      <a href="https://hufs.ac.kr" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5">
+                      <a href="https://hufs.ac.kr" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-white/95 hover:underline">
                         <span>•</span> 공식 홈페이지
                       </a>
-                      <span className="text-[10px] text-teal-400 bg-teal-400/10 px-1.5 py-0.5 rounded">hufs.ac.kr</span>
+                      <span className="text-[10px] text-teal-300 bg-teal-400/10 px-1.5 py-0.5 rounded font-black">hufs.ac.kr</span>
                     </li>
                     <li className="flex items-center justify-between hover:text-teal-300 transition-colors">
-                      <a href="https://wis.hufs.ac.kr" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5">
+                      <a href="https://wis.hufs.ac.kr" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-white/95 hover:underline">
                         <span>•</span> 종합정보시스템 (포털)
                       </a>
-                      <span className="text-[10px] text-teal-400 bg-teal-400/10 px-1.5 py-0.5 rounded">wis.hufs.ac.kr</span>
+                      <span className="text-[10px] text-teal-300 bg-teal-400/10 px-1.5 py-0.5 rounded font-black">wis.hufs.ac.kr</span>
                     </li>
                     <li className="flex items-center justify-between hover:text-teal-300 transition-colors">
-                      <a href="https://builder.hufs.ac.kr/user/indexSub.action?framePath=unknownboard&siteId=hufs&boardId=64259&page=1&command=list" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5">
+                      <a href="https://builder.hufs.ac.kr/user/indexSub.action?framePath=unknownboard&siteId=hufs&boardId=64259&page=1&command=list" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-white/95 hover:underline">
                         <span>•</span> 학사 공지사항
                       </a>
-                      <span className="text-[10px] text-amber-405 bg-amber-400/10 px-1.5 py-0.5 rounded">공지사항</span>
+                      <span className="text-[10px] text-amber-400 bg-amber-400/10 px-1.5 py-0.5 rounded font-black">공지사항</span>
                     </li>
                   </ul>
                 </div>
@@ -290,15 +290,15 @@ export default function Home() {
                   </div>
                   <div className="space-y-2">
                     <div className="flex items-center justify-between p-2 rounded-lg bg-white/5 border border-white/10">
-                      <div className="text-[11px] font-bold text-white">2학기 수강신청 기간</div>
-                      <span className="text-[9px] font-black bg-rose-500 text-white px-2 py-0.5 rounded">임박</span>
+                      <div className="text-[11px] font-bold text-white">1학기 기말시험 기간</div>
+                      <span className="text-[9px] font-black bg-rose-500 text-white px-2 py-0.5 rounded">D-17</span>
                     </div>
                     <div className="flex items-center justify-between p-2 rounded-lg bg-white/5 border border-white/10">
-                      <div className="text-[11px] font-bold text-white">여름학기 계절학기 개강</div>
-                      <span className="text-[9px] font-black bg-indigo-500 text-white px-2 py-0.5 rounded">D-3</span>
+                      <div className="text-[11px] font-bold text-white">여름방학 및 계절학기 개강</div>
+                      <span className="text-[9px] font-black bg-indigo-500 text-white px-2 py-0.5 rounded">D-24</span>
                     </div>
                     <div className="flex items-center justify-between p-2 rounded-lg bg-white/5 border border-white/10">
-                      <div className="text-[11px] font-bold text-white">2학기 휴학 및 복학 신청</div>
+                      <div className="text-[11px] font-bold text-white">1학기 성적 공시 및 정정</div>
                       <span className="text-[9px] font-black bg-slate-500 text-white px-2 py-0.5 rounded">대기</span>
                     </div>
                   </div>
