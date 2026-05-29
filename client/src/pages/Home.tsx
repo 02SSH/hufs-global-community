@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import Layout from "@/components/Layout";
 import PostCard from "@/components/PostCard";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { ArrowRight, Users, GraduationCap, BookOpen, Sparkles } from "lucide-react";
 
 const POPULAR_KEYWORDS = [
@@ -14,22 +14,23 @@ const POPULAR_KEYWORDS = [
 
 export default function Home() {
   const { user, isAuthenticated } = useAuth();
+  const [location] = useLocation();
 
   const [selectedCategory, setSelectedCategory] = useState<"전체" | "동아리" | "학회" | "스터디" | "인기">("전체");
   const [selectedKeyword, setSelectedKeyword] = useState<string | undefined>(undefined);
   const [kwQuery, setKwQuery] = useState("");
 
   useEffect(() => {
-    const handler = (e: Event) => {
-      setSelectedCategory((e as CustomEvent).detail);
+    const params = new URLSearchParams(window.location.search);
+    const cat = params.get("category");
+    if (cat && ["전체", "동아리", "학회", "스터디", "인기"].includes(cat)) {
+      setSelectedCategory(cat as any);
       setSelectedKeyword(undefined);
-    };
-    window.addEventListener('selectBoard', handler);
-    return () => window.removeEventListener('selectBoard', handler);
-  }, []);
+    }
+  }, [location]);
 
   const { data: latestPosts } = trpc.post.list.useQuery({
-    category: (selectedCategory === "전체" ? undefined : selectedCategory) as any,
+    category: selectedCategory === "전체" ? undefined : selectedCategory,
     status: "모집중",
     limit: 12,
     sort: "latest",

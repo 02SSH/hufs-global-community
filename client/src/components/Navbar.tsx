@@ -33,7 +33,7 @@ import {
 export default function Navbar() {
   // 인증 정보 및 로그아웃 함수 가져오기
   const { user, isAuthenticated, isVerified, logout } = useAuth();
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
 
   const [withdrawConfirmText, setWithdrawConfirmText] = useState("");
 
@@ -76,7 +76,7 @@ export default function Navbar() {
           {/* 2. 우측 액션 섹션 (로그인 여부에 따라 다르게 표시) */}
           <div className="flex items-center gap-2">
             {/* BoardSidebar - 게시판 선택 사이드바 */}
-            <BoardSidebar onSelect={(cat) => window.dispatchEvent(new CustomEvent('selectBoard', { detail: cat }))} />
+            <BoardSidebar onSelect={(cat) => setLocation(`/?category=${cat}`)} />
             {/* Search Button - 메인 페이지 돋보기 버튼 */}
             <Link href="/board">
               <Button size="icon" variant="ghost" className="rounded-full">
