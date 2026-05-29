@@ -543,7 +543,7 @@ export default function CalendarPage() {
                 setIsDetailOpen(true);
               }}
               className={cn(
-                "text-[10px] font-bold px-1.5 py-0.5 border text-center justify-center leading-normal transition-all duration-150 hover:brightness-95 h-5 flex items-center select-none cursor-pointer",
+                "text-[10px] font-bold px-1 py-0.5 border leading-tight transition-all duration-150 hover:brightness-95 min-h-[20px] h-auto flex items-center select-none cursor-pointer text-left justify-start",
                 barClass,
                 continuesPrev ? "rounded-l-none ml-[-7px] pl-0 border-l-0" : "rounded-l-md",
                 continuesNext ? "rounded-r-none mr-[-7px] pr-0 border-r-0" : "rounded-r-md"
@@ -551,11 +551,11 @@ export default function CalendarPage() {
               title={laneEvent.title}
             >
               {shouldShowText ? (
-                <span className="truncate w-full block text-center flex items-center justify-center gap-0.5 px-0.5">
+                <span className="w-full text-left flex items-start justify-start flex-wrap gap-0.5 break-all whitespace-normal px-0.5">
                   {laneEvent.category === "group" && laneEvent.isPrivate === 1 && (
-                    <Lock className="w-2.5 h-2.5 inline shrink-0 text-amber-600" />
+                    <Lock className="w-2.5 h-2.5 inline shrink-0 text-amber-600 mt-0.5" />
                   )}
-                  {laneEvent.title}
+                  <span>{laneEvent.title}</span>
                 </span>
               ) : (
                 <span className="opacity-0 select-none">&nbsp;</span>
