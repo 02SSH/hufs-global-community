@@ -45,19 +45,10 @@ export default function Home() {
   const [selectedKeyword, setSelectedKeyword] = useState<string | undefined>(undefined);
   const [kwQuery, setKwQuery] = useState("");
 
-  // 실시간 조회수 기준 인기 모집글 3개 가져오기
-  const { data: popularPostsData } = trpc.post.list.useQuery({
-    sortBy: "views",
-    limit: 3,
-    status: "모집중",
-  });
-  
-  const popularPosts = popularPostsData || [];
-
-  // 캐러셀 상태 및 타이머 설정
+  // 캐러셀 상태 및 타이머 설정 (학교 관련 4개 배너 제공)
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
-  const totalSlides = 1 + popularPosts.length;
+  const totalSlides = 4;
 
   useEffect(() => {
     if (isHovered) return;
@@ -132,13 +123,191 @@ export default function Home() {
           {/* Slider Container */}
           <div 
             className="flex h-full w-full transition-transform duration-700 ease-in-out"
-            style={{ transform: `translateX(-${currentSlide * 100}%)`, width: `${totalSlides * 100}%` }}
+            style={{ transform: `translateX(-${currentSlide * 100}%)` }}
           >
-            {/* Slide 1: Custom Notice Banner (3번 사진 스타일) */}
-            <div 
-              style={{ width: `${100 / totalSlides}%` }}
-              className="h-full flex-shrink-0 bg-[#FEDF6F] relative p-8 md:p-14 flex flex-col md:flex-row items-center justify-between overflow-hidden"
-            >
+            {/* Slide 1: 기존 동아리 학회 프로젝트 매칭 배너 */}
+            <div className="w-full h-full flex-shrink-0 bg-slate-900 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 relative p-8 md:p-14 flex flex-col md:flex-row items-center justify-between overflow-hidden">
+              {/* Decorative gradients */}
+              <div className="absolute top-0 right-0 w-64 h-64 bg-primary/20 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
+              <div className="absolute bottom-0 left-0 w-48 h-48 bg-secondary/20 rounded-full blur-3xl -ml-10 -mb-10 pointer-events-none" />
+              
+              <div className="relative z-10 max-w-xl text-left">
+                <div className="mb-4">
+                  <span className="bg-primary/20 text-primary border border-primary/30 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider select-none shadow-xs">
+                    SERVICE MATCHING
+                  </span>
+                </div>
+                <h1 className="text-3xl md:text-5xl font-black text-white leading-tight mb-4 break-keep">
+                  외대생을 위한<br />
+                  <span className="text-primary">동아리·학회·프로젝트</span> 매칭
+                </h1>
+                <p className="text-slate-300 text-sm md:text-lg mb-8 font-medium break-keep">
+                  나와 목표가 같은 팀원들을 HUFSquare에서 빠르게 찾아보세요.
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  {isAuthenticated ? (
+                    <>
+                      <Link href="/post/new">
+                        <Button size="lg" className="font-bold rounded-full px-8 bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer shadow-md">
+                          모집 글 작성하기
+                        </Button>
+                      </Link>
+                      <Link href="/board">
+                        <Button size="lg" variant="outline" className="font-bold rounded-full px-8 bg-white/10 text-white border-white/20 hover:bg-white/20 transition-all cursor-pointer">
+                          모집 게시판 이동
+                        </Button>
+                      </Link>
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        size="lg"
+                        className="font-bold rounded-full px-8 bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer shadow-md"
+                        onClick={() => (window.location.href = getLoginUrl())}
+                      >
+                        지금 바로 시작하기
+                      </Button>
+                      <Link href="/board">
+                        <Button size="lg" variant="outline" className="font-bold rounded-full px-8 bg-white/10 text-white border-white/20 hover:bg-white/20 transition-all cursor-pointer">
+                          모집 게시판 이동
+                        </Button>
+                      </Link>
+                    </>
+                  )}
+                </div>
+              </div>
+              
+              <div className="hidden md:flex relative z-10 w-48 h-48 items-center justify-center">
+                <Sparkles className="w-32 h-32 text-primary opacity-80 animate-pulse" />
+              </div>
+            </div>
+
+            {/* Slide 2: 한국외대 공식 홈페이지 및 포털 배너 */}
+            <div className="w-full h-full flex-shrink-0 bg-gradient-to-r from-teal-950 via-slate-900 to-teal-950 relative p-8 md:p-14 flex flex-col md:flex-row items-center justify-between overflow-hidden">
+              <div className="absolute top-[-50px] right-[-50px] w-64 h-64 bg-teal-400/20 rounded-full blur-3xl pointer-events-none" />
+              <div className="absolute bottom-[-50px] left-[-50px] w-48 h-48 bg-teal-300/30 rounded-full blur-3xl pointer-events-none" />
+
+              <div className="relative z-10 max-w-xl text-left">
+                <div className="mb-4">
+                  <span className="bg-teal-500/20 text-teal-300 border border-teal-500/30 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider select-none shadow-xs">
+                    HUFS PORTAL
+                  </span>
+                </div>
+                <h1 className="text-2xl md:text-4xl font-black text-white leading-tight mb-4 break-keep">
+                  한국외국어대학교<br />공식 홈페이지 & 포털 🏫
+                </h1>
+                <p className="text-slate-300 text-xs md:text-base mb-8 font-medium leading-relaxed break-keep">
+                  학교의 실시간 종합 공지사항 및 포털 종합정보시스템, 
+                  <br />
+                  전자도서관 등 학교 생활에 유용한 공식 채널을 간편하게 방문하세요.
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <a href="https://hufs.ac.kr" target="_blank" rel="noopener noreferrer">
+                    <Button size="lg" className="font-bold rounded-full px-6 bg-teal-500 hover:bg-teal-600 text-white shadow-md flex items-center gap-1.5 cursor-pointer">
+                      학교 홈페이지 방문
+                      <ArrowRight className="w-4 h-4" />
+                    </Button>
+                  </a>
+                  <a href="https://wis.hufs.ac.kr" target="_blank" rel="noopener noreferrer">
+                    <Button size="lg" variant="outline" className="font-bold rounded-full px-6 bg-white/10 text-white border-white/20 hover:bg-white/20 transition-all cursor-pointer">
+                      종합정보시스템 바로가기
+                    </Button>
+                  </a>
+                </div>
+              </div>
+
+              {/* Right Side: University building mockup */}
+              <div className="hidden md:flex relative z-10 items-center justify-center w-[280px]">
+                <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-5 w-full shadow-2xl flex flex-col gap-3 text-left">
+                  <div className="text-xs font-black text-white flex items-center gap-1.5 border-b border-white/10 pb-2">
+                    <GraduationCap className="w-4 h-4 text-teal-400" />
+                    한국외대 공식 사이트 목록
+                  </div>
+                  <ul className="text-xs text-slate-305 space-y-2 font-bold">
+                    <li className="flex items-center justify-between hover:text-teal-300 transition-colors">
+                      <a href="https://hufs.ac.kr" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5">
+                        <span>•</span> 공식 홈페이지
+                      </a>
+                      <span className="text-[10px] text-teal-400 bg-teal-400/10 px-1.5 py-0.5 rounded">hufs.ac.kr</span>
+                    </li>
+                    <li className="flex items-center justify-between hover:text-teal-300 transition-colors">
+                      <a href="https://wis.hufs.ac.kr" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5">
+                        <span>•</span> 종합정보시스템 (포털)
+                      </a>
+                      <span className="text-[10px] text-teal-400 bg-teal-400/10 px-1.5 py-0.5 rounded">wis.hufs.ac.kr</span>
+                    </li>
+                    <li className="flex items-center justify-between hover:text-teal-300 transition-colors">
+                      <a href="https://builder.hufs.ac.kr/user/indexSub.action?framePath=unknownboard&siteId=hufs&boardId=64259&page=1&command=list" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5">
+                        <span>•</span> 학사 공지사항
+                      </a>
+                      <span className="text-[10px] text-amber-405 bg-amber-400/10 px-1.5 py-0.5 rounded">공지사항</span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            {/* Slide 3: 한국외대 학사일정 및 일정 관리 배너 */}
+            <div className="w-full h-full flex-shrink-0 bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 relative p-8 md:p-14 flex flex-col md:flex-row items-center justify-between overflow-hidden">
+              <div className="absolute top-[-50px] right-[-50px] w-64 h-64 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none" />
+              <div className="absolute bottom-[-50px] left-[-50px] w-48 h-48 bg-indigo-300/30 rounded-full blur-3xl pointer-events-none" />
+
+              <div className="relative z-10 max-w-xl text-left">
+                <div className="mb-4">
+                  <span className="bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider select-none shadow-xs">
+                    ACADEMIC SCHEDULE
+                  </span>
+                </div>
+                <h1 className="text-2xl md:text-4xl font-black text-white leading-tight mb-4 break-keep">
+                  2026학년도 한국외대<br />학사일정 & 마이 캘린더 🗓️
+                </h1>
+                <p className="text-slate-300 text-xs md:text-base mb-8 font-medium leading-relaxed break-keep">
+                  수강신청, 휴/복학, 시험기간, 축제 등 다양한 핵심 일정을 한눈에 모아보세요.
+                  <br />
+                  직접 개인 일정이나 동아리/학회 일정도 함께 연동해 편리하게 등록·관리할 수 있습니다.
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <Link href="/calendar">
+                    <Button size="lg" className="font-bold rounded-full px-6 bg-indigo-500 hover:bg-indigo-600 text-white shadow-md flex items-center gap-1.5 cursor-pointer">
+                      마이 캘린더 이동
+                      <ArrowRight className="w-4 h-4" />
+                    </Button>
+                  </Link>
+                  <Link href="/board">
+                    <Button size="lg" variant="outline" className="font-bold rounded-full px-6 bg-white/10 text-white border-white/20 hover:bg-white/20 transition-all cursor-pointer">
+                      게시판 둘러보기
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+
+              {/* Right Side: Mockup Calendar Card */}
+              <div className="hidden md:flex relative z-10 items-center justify-center w-[280px]">
+                <div className="bg-white/10 backdrop-blur-xl border border-white/20 rounded-3xl p-5 w-full shadow-2xl flex flex-col gap-3 text-left">
+                  <div className="text-xs font-black text-white flex items-center gap-1.5 border-b border-white/10 pb-2">
+                    <Clock className="w-4 h-4 text-indigo-400" />
+                    한국외대 주요 학사일정 D-Day
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between p-2 rounded-lg bg-white/5 border border-white/10">
+                      <div className="text-[11px] font-bold text-white">2학기 수강신청 기간</div>
+                      <span className="text-[9px] font-black bg-rose-500 text-white px-2 py-0.5 rounded">임박</span>
+                    </div>
+                    <div className="flex items-center justify-between p-2 rounded-lg bg-white/5 border border-white/10">
+                      <div className="text-[11px] font-bold text-white">여름학기 계절학기 개강</div>
+                      <span className="text-[9px] font-black bg-indigo-500 text-white px-2 py-0.5 rounded">D-3</span>
+                    </div>
+                    <div className="flex items-center justify-between p-2 rounded-lg bg-white/5 border border-white/10">
+                      <div className="text-[11px] font-bold text-white">2학기 휴학 및 복학 신청</div>
+                      <span className="text-[9px] font-black bg-slate-500 text-white px-2 py-0.5 rounded">대기</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Slide 4: Custom Notice Banner (3번 사진 스타일 - 오픈채팅방 공지) */}
+            <div className="w-full h-full flex-shrink-0 bg-[#FEDF6F] relative p-8 md:p-14 flex flex-col md:flex-row items-center justify-between overflow-hidden">
               {/* Decorative backgrounds */}
               <div className="absolute top-[-50px] right-[-50px] w-64 h-64 bg-amber-400/20 rounded-full blur-3xl pointer-events-none" />
               <div className="absolute bottom-[-50px] left-[-50px] w-48 h-48 bg-amber-300/30 rounded-full blur-3xl pointer-events-none" />
@@ -150,7 +319,7 @@ export default function Home() {
                   </span>
                 </div>
                 <h1 className="text-2xl md:text-4xl font-black text-slate-900 leading-tight mb-4 break-keep">
-                  HUFSquare 오픈채팅방 OPEN 💭
+                  HUFSSquare 오픈채팅방 OPEN 💭
                 </h1>
                 <p className="text-slate-800 text-xs md:text-base mb-8 font-bold leading-normal break-keep">
                   모집 정보를 가장 빠르게 받아볼 얼리어답터를 구해요! 
@@ -182,11 +351,11 @@ export default function Home() {
                 {/* Smartphone window */}
                 <div className="bg-slate-50/90 dark:bg-slate-900/90 rounded-t-3xl border-t-[8px] border-x-[8px] border-slate-300 dark:border-slate-850 w-[240px] h-[190px] p-3 flex flex-col justify-end gap-2 shadow-2xl relative overflow-hidden">
                   <div className="text-[9px] text-muted-foreground font-black text-center mb-1 border-b border-border/20 pb-1">
-                    HUFSquare 공식 오픈채팅
+                    HUFSSquare 공식 오픈채팅
                   </div>
                   {/* Chat bubble 1 */}
                   <div className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[10px] font-bold text-slate-800 dark:text-slate-250 p-2 py-1.5 rounded-2xl rounded-tl-none max-w-[85%] shadow-xs leading-normal self-start text-left">
-                    HUFSquare 오픈채팅에 오신 것을 환영합니다 👋
+                    HUFSSquare 오픈채팅에 오신 것을 환영합니다 👋
                   </div>
                   {/* Chat bubble 2 */}
                   <div className="bg-[#22C55E] text-white text-[10px] font-bold p-2 py-1.5 rounded-2xl rounded-tr-none max-w-[85%] shadow-xs leading-normal self-end text-left">
@@ -195,126 +364,6 @@ export default function Home() {
                 </div>
               </div>
             </div>
-
-            {/* Dynamic Slides: Popular Posts */}
-            {popularPosts.map((postItem) => {
-              const { post, authorName, authorAvatarUrl, likeCount, commentCount } = postItem;
-              
-              // Parse keywords
-              let keywordsArray: string[] = [];
-              if (post.keywords) {
-                try {
-                  const parsed = JSON.parse(post.keywords);
-                  if (Array.isArray(parsed)) keywordsArray = parsed;
-                } catch {
-                  keywordsArray = post.keywords.split(",").map(k => k.trim()).filter(Boolean);
-                }
-              }
-
-              const dDayStr = getDDay(post.deadline);
-
-              return (
-                <div 
-                  key={post.id}
-                  style={{ width: `${100 / totalSlides}%` }}
-                  className="h-full flex-shrink-0 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 relative p-8 md:p-14 flex flex-col md:flex-row items-center justify-between overflow-hidden"
-                >
-                  {/* Decorative glowing gradient blur */}
-                  <div className="absolute top-[-40px] right-[-40px] w-72 h-72 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none" />
-                  <div className="absolute bottom-[-40px] left-[-40px] w-56 h-56 bg-rose-500/10 rounded-full blur-3xl pointer-events-none" />
-
-                  <div className="relative z-10 max-w-xl text-left">
-                    <div className="mb-4 flex items-center gap-2">
-                      <span className="bg-gradient-to-r from-amber-500 to-rose-500 text-white text-[10px] font-black px-2.5 py-0.5 rounded-md uppercase tracking-wider select-none flex items-center gap-1 shadow-sm">
-                        <Sparkles className="w-3 h-3 text-amber-200 animate-pulse animate-duration-1000" />
-                        POPULAR
-                      </span>
-                      <span className="bg-white/10 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
-                        {post.category}
-                      </span>
-                      <span className="bg-indigo-500/30 text-indigo-300 text-[10px] font-bold px-2 py-0.5 rounded-md">
-                        {dDayStr}
-                      </span>
-                    </div>
-
-                    <h1 className="text-2xl md:text-3xl font-black text-white leading-snug mb-4 break-keep line-clamp-2">
-                      {post.title}
-                    </h1>
-
-                    <p className="text-slate-300 text-xs md:text-sm mb-6 font-medium leading-relaxed break-keep line-clamp-2">
-                      🔥 지금 외대 학우들이 가장 뜨겁게 열람 중인 화제의 인기글입니다.
-                      <br />
-                      정원: {post.capacity}명 | 키워드: {keywordsArray.map(k => `#${k}`).join(" ")}
-                    </p>
-
-                    <div className="flex flex-wrap gap-3">
-                      <Link href={`/post/${post.id}`}>
-                        <Button size="lg" className="font-bold rounded-full px-6 bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg flex items-center gap-1.5 cursor-pointer">
-                          모집글 보러가기
-                          <ArrowRight className="w-4 h-4" />
-                        </Button>
-                      </Link>
-                      <Link href="/board">
-                        <Button size="lg" variant="outline" className="font-bold rounded-full px-6 bg-white/10 text-white border-white/20 hover:bg-white/20 transition-all cursor-pointer">
-                          모집 게시판 이동
-                        </Button>
-                      </Link>
-                    </div>
-                  </div>
-
-                  {/* Right Side: Popular Post Glassmorphic Card Mockup */}
-                  <div className="hidden md:flex relative z-10 items-center justify-center w-[280px]">
-                    <div className="bg-white/10 dark:bg-slate-900/40 backdrop-blur-xl border border-white/20 rounded-3xl p-5 w-full shadow-2xl transition-all duration-300 hover:scale-[1.03] hover:border-white/30 flex flex-col gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-full bg-slate-800 border border-white/10 overflow-hidden flex items-center justify-center font-bold text-xs text-white">
-                          {authorAvatarUrl ? (
-                            <img src={authorAvatarUrl} alt={authorName || ""} className="w-full h-full object-cover" />
-                          ) : (
-                            authorName?.substring(0, 1) || "U"
-                          )}
-                        </div>
-                        <div className="text-left">
-                          <div className="text-xs font-black text-white">{authorName || "익명 학우"}</div>
-                          <div className="text-[9px] text-slate-400 font-semibold flex items-center gap-1">
-                            <Clock className="w-2.5 h-2.5" /> 방금 전
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="text-left border-y border-white/5 py-2">
-                        <div className="text-[10px] text-indigo-400 font-black mb-1">{post.category}</div>
-                        <div className="text-xs font-black text-white line-clamp-2 leading-snug">{post.title}</div>
-                      </div>
-
-                      {/* Keywords list */}
-                      <div className="flex flex-wrap gap-1">
-                        {keywordsArray.slice(0, 3).map((kw, i) => (
-                          <span key={i} className="text-[9px] font-bold bg-white/5 text-slate-300 px-2 py-0.5 rounded-md">
-                            #{kw}
-                          </span>
-                        ))}
-                      </div>
-
-                      {/* Stats */}
-                      <div className="flex items-center gap-4 text-slate-450 text-[10px] pt-1 font-bold">
-                        <span className="flex items-center gap-1">
-                          <Eye className="w-3.5 h-3.5 text-indigo-400" />
-                          {post.viewCount || 0}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />
-                          {likeCount || 0}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <MessageSquare className="w-3.5 h-3.5 text-sky-400" />
-                          {commentCount || 0}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
           </div>
 
           {/* Navigation Control Pill (3번 사진 스타일) */}
