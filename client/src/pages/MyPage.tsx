@@ -65,6 +65,23 @@ export default function MyPage() {
   });
 
   const utils = trpc.useUtils();
+
+  const cancelApplicationMutation = trpc.application.cancel.useMutation({
+    onMutate: () => {
+      const toastId = toast.loading("신청을 취소하는 중...");
+      return { toastId };
+    },
+    onSuccess: (_data, _variables, context) => {
+      toast.dismiss(context?.toastId);
+      toast.success("신청이 취소되었습니다.");
+      utils.application.listByUser.invalidate();
+    },
+    onError: (err, _variables, context) => {
+      toast.dismiss(context?.toastId);
+      toast.error(err.message || "신청 취소에 실패했습니다.");
+    },
+  });
+
   const toggleBookmarkMutation = trpc.post.toggleBookmark.useMutation({
     onMutate: () => {
       const toastId = toast.loading("처리 중...");
@@ -300,6 +317,26 @@ export default function MyPage() {
                           <div className="flex items-center gap-2 mb-2">
                             <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${CATEGORY_STYLES[post.category]}`}>{post.category}</span>
                             <span className={`flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full border ${statusConfig.color}`}><StatusIcon className="w-3 h-3" />{statusConfig.label}</span>
+                            
+                            {application.status === "대기중" && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={cancelApplicationMutation.isPending}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  
+                                  if (window.confirm("신청을 취소하시겠습니까?")) {
+                                    cancelApplicationMutation.mutate({
+                                      applicationId: application.id,
+                                    });
+                                  }
+                                }}
+                              >
+                                {cancelApplicationMutation.isPending ? "취소 중..." : "신청 취소"}
+                              </Button>
+                            )}
                           </div>
                           <h3 className="font-bold text-foreground group-hover:text-primary transition-colors line-clamp-1">{post.title}</h3>
                           {application.status === "거절" && application.rejectReason && (

@@ -7,6 +7,8 @@ import {
   getApplicationByPostAndUser,
   getApplicationsByPost,
   getApplicationsByUser,
+  getApplicationById,
+  deleteApplication,
   getPostById,
   getPostsByAuthor,
   getProfileByUserId,
@@ -813,6 +815,45 @@ export const appRouter = router({
     listByUser: protectedProcedure.query(async ({ ctx }) => {
       return getApplicationsByUser(ctx.user.id);
     }),
+
+    // 신청 취소 - 본인의 대기중 신청만 가능
+    cancel: protectedProcedure
+      .input(z.object({ applicationId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const application = await getApplicationById(input.applicationId);
+        
+        if (!application) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "신청 내역을 찾을 수 없습니다.",
+          });
+        }
+        
+        if (application.applicantId !== ctx.user.id) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "본인의 신청만 취소할 수 있습니다.",
+          });
+        }
+        
+        if (application.status !== "대기중") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "대기중인 신청만 취소할 수 있습니다.",
+          });
+        }
+        
+        const deleted = await deleteApplication(input.applicationId, ctx.user.id);
+        
+        if (!deleted) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "신청 취소에 실패했습니다.",
+          });
+        }
+        
+        return { success: true };
+      }),
 
     // 신청 상태 업데이트 (수락/거절/1차합격) — 정회원 전제
     updateStatus: protectedVerifiedProcedure
