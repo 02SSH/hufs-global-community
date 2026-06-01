@@ -69,6 +69,22 @@ export default function PostDetail() {
   const [, navigate] = useLocation();
   const { user, isAuthenticated } = useAuth();
   const utils = trpc.useUtils();
+  const cancelApplicationMutation = trpc.application.cancel.useMutation({
+    onMutate: () => {
+      const toastId = toast.loading("신청을 취소하는 중...");
+      return { toastId };
+    },
+    onSuccess: (_data, _variables, context) => {
+      toast.dismiss(context?.toastId);
+      toast.success("신청이 취소되었습니다.");
+      utils.application.checkMyApplication.invalidate({ postId });
+      utils.application.listByPost.invalidate({ postId });
+    },
+    onError: (err, _variables, context) => {
+      toast.dismiss(context?.toastId);
+      toast.error(err.message || "신청 취소에 실패했습니다.");
+    },
+  });
 
   const [applyDialogOpen, setApplyDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -653,6 +669,24 @@ export default function PostDetail() {
                               : "신청 완료!"}
                           </p>
                           <p className="text-[11px] text-muted-foreground mt-1 font-bold">현재 상태: {myApplication.status}</p>
+
+                          {myApplication.status === "대기중" && (
+                            <Button
+                              variant="outline"
+                              className="mt-4 w-full rounded-xl font-bold"
+                              disabled={cancelApplicationMutation.isPending}
+                              onClick={() => {
+                                if (window.confirm("신청을 취소하시겠습니까?")) {
+                                  cancelApplicationMutation.mutate({
+                                    applicationId: myApplication.id,
+                                  });
+                                }
+                              }}
+                            >
+                              {cancelApplicationMutation.isPending ? "취소 중..." : "신청 취소"}
+                            </Button>
+                          )}
+                          
                           {myApplication.status === "거절" && myApplication.rejectReason && (
                             <div className="mt-3 bg-red-50/80 p-3 rounded-xl border border-red-100 text-left">
                               <p className="text-[10px] text-red-600 font-black mb-1">거절 사유</p>

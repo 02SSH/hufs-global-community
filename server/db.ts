@@ -641,6 +641,36 @@ export async function createApplication(data: InsertApplication) {
   return result[0];
 }
 
+export async function getApplicationById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+
+  const result = await db
+    .select()
+    .from(applications)
+    .where(eq(applications.id, id))
+    .limit(1);
+
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function deleteApplication(id: number, applicantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB 사용 불가능");
+
+  const result = await db
+    .delete(applications)
+    .where(
+      and(
+        eq(applications.id, id),
+        eq(applications.applicantId, applicantId)
+      )
+    )
+    .returning();
+
+  return result[0];
+}
+
 // * 특정 게시물에 달린 모든 신청서 목록을 조회하는 함수 (작성자용)
 export async function getApplicationsByPost(postId: number) {
   const db = await getDb();
