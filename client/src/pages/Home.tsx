@@ -4,6 +4,7 @@ import { getLoginUrl } from "@/const";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import Layout from "@/components/Layout";
+import Logo from "@/components/Logo";
 import PostCard from "@/components/PostCard";
 import { Link } from "wouter";
 import { 
@@ -178,7 +179,7 @@ export default function Home() {
               </div>
               
               <div className="hidden md:flex relative z-10 w-48 h-48 items-center justify-center">
-                <Sparkles className="w-32 h-32 text-primary opacity-80 animate-pulse" />
+                <Logo size={144} variant="card" className="opacity-90 animate-pulse" />
               </div>
             </div>
 

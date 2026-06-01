@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import Layout from "@/components/Layout";
+import Logo from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -803,9 +804,7 @@ export default function GroupHub() {
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center text-center p-12 bg-muted/5 relative">
                 <div className="max-w-md space-y-6">
-                  <div className="w-20 h-20 bg-primary/10 text-primary rounded-3xl flex items-center justify-center mx-auto shadow-sm">
-                    <Sparkles className="w-10 h-10" />
-                  </div>
+                  <Logo size={80} variant="card" className="mx-auto" />
                   <div>
                     <h3 className="text-xl font-black text-foreground mb-2">선택된 그룹이 없습니다</h3>
                     <p className="text-sm text-muted-foreground font-medium leading-relaxed">
