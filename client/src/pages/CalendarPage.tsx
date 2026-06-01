@@ -850,7 +850,7 @@ export default function CalendarPage() {
                   </div>
                 ) : (
                   filteredAgendaEvents.map((event) => {
-                    const config = CATEGORY_CONFIG[event.category];
+                    const config = CATEGORY_CONFIG[event.category as CalendarCategory];
                     const sDate = new Date(event.startDate);
                     const eDate = new Date(event.endDate);
                     

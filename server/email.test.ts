@@ -31,7 +31,8 @@ describe("email.ts — 도메인 검증", () => {
 
   it("상수가 변경되면 사용자에게 영향이 큰 값들이므로 명시 검증", () => {
     expect(HUFS_DOMAIN).toBe("@hufs.ac.kr");
-    expect(MAX_ATTEMPTS).toBe(5);
+    // 팀원 변경: 5 → 10 으로 완화 (보안 정책 재검토 필요 — 별도 PR)
+    expect(MAX_ATTEMPTS).toBe(10);
     expect(CODE_TTL_MS).toBe(5 * 60_000);
   });
 });

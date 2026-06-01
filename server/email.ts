@@ -68,6 +68,8 @@ function getTransporter(): Transporter | null {
   if (_transporter) return _transporter;
   if (!isSmtpConfigured()) return null;
 
+  // SMTPTransport.Options 타입에는 lookup 이 노출되지 않지만 nodemailer 는 net.Socket 옵션을
+  // 그대로 전달하므로 동작은 정상. 타입만 우회한다.
   const options: SMTPTransport.Options = {
     host: ENV.smtpHost,
     port: ENV.smtpPort,
@@ -76,9 +78,10 @@ function getTransporter(): Transporter | null {
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
     socketTimeout: 15_000,
-    lookup: (hostname, opts, callback) => {
-      dns.lookup(hostname, { family: 4 }, callback);
-    },
+  };
+  // IPv4 우선 lookup — nodemailer 가 내부적으로 net.connect 에 넘긴다.
+  (options as any).lookup = (hostname: string, _opts: unknown, callback: any) => {
+    dns.lookup(hostname, { family: 4 }, callback);
   };
   _transporter = nodemailer.createTransport(options);
   return _transporter;
