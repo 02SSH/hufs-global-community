@@ -267,20 +267,20 @@ export default function PostManage() {
                               </Button>
                             )}
                             {((application.status === "대기중" && postData.post.hasInterview === 0) || application.status === "1차합격") && (
-                              <Button 
-                                size="sm" 
-                                variant={application.status === "수락" ? "default" : "outline"}
-                                className={application.status === "수락" ? "bg-green-500 hover:bg-green-600 font-bold" : "font-bold hover:bg-green-50 hover:text-green-600 hover:border-green-200"}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="font-bold hover:bg-green-50 hover:text-green-600 hover:border-green-200"
                                 onClick={() => updateStatusMutation.mutate({ applicationId: application.id, status: "수락" })}
                               >
                                 {application.status === "1차합격" ? "최종수락" : "수락"}
                               </Button>
                             )}
                             {application.status !== "거절" && application.status !== "수락" && (
-                              <Button 
-                                size="sm" 
-                                variant={application.status === "거절" ? "destructive" : "outline"}
-                                className={application.status === "거절" ? "bg-red-500 font-bold" : "font-bold hover:bg-red-50 hover:text-red-600 hover:border-red-200"}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="font-bold hover:bg-red-50 hover:text-red-600 hover:border-red-200"
                                 onClick={() => {
                                   setRejectAppId(application.id);
                                   setRejectReason(application.rejectReason || "");
