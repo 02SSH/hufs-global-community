@@ -7,6 +7,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import MessageModal from "@/components/MessageModal";
 import ReportDialog from "@/components/ReportDialog";
+import { OrgChartTree } from "@/components/orgchart/OrgChartTree";
+import type { OrgChartPosition } from "@shared/orgChart";
 import {
   Dialog,
   DialogContent,
@@ -90,6 +92,7 @@ export default function PostDetail() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [introduction, setIntroduction] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [hopedPositionId, setHopedPositionId] = useState<string | null>(null);
   const [messageModalOpen, setMessageModalOpen] = useState(false);
   const [selectedReceiver, setSelectedReceiver] = useState<{ id: number; name: string } | null>(null);
   const [commentContent, setCommentContent] = useState("");
@@ -143,6 +146,7 @@ export default function PostDetail() {
       setApplyDialogOpen(false);
       setIntroduction("");
       setAnswers({});
+      setHopedPositionId(null);
       utils.application.checkMyApplication.invalidate({ postId });
     },
     onError: (err) => {
@@ -152,6 +156,7 @@ export default function PostDetail() {
   });
 
   const handleApply = () => {
+    const hoped = hopedPositionId ?? undefined;
     if (data?.post.formSchema) {
       const schema = data.post.formSchema as any[];
       const missing = schema.find(q => q.required && !answers[q.id]?.trim());
@@ -159,9 +164,9 @@ export default function PostDetail() {
         toast.error(`"${missing.question}" 항목은 필수입니다.`);
         return;
       }
-      applyMutation.mutate({ postId, introduction: "자체 폼 지원서 제출", answers });
+      applyMutation.mutate({ postId, introduction: "자체 폼 지원서 제출", answers, hopedPositionId: hoped });
     } else {
-      applyMutation.mutate({ postId, introduction: introduction || undefined });
+      applyMutation.mutate({ postId, introduction: introduction || undefined, hopedPositionId: hoped });
     }
   };
 
@@ -744,6 +749,33 @@ export default function PostDetail() {
         <DialogContent className="rounded-3xl max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle className="text-2xl font-black">지원서 작성</DialogTitle><DialogDescription className="font-medium">준비되셨나요? <span className="font-black text-primary">"{post.title}"</span>팀이 당신을 기다립니다!</DialogDescription></DialogHeader>
           <div className="py-4 space-y-6">
+            {Array.isArray(post.orgChart) && post.orgChart.length > 0 && (
+              <div>
+                <label className="text-sm font-black mb-3 block text-foreground/90 px-1">
+                  <span className="text-primary mr-1">★</span> 희망 직책 <span className="text-muted-foreground font-medium">(선택)</span>
+                </label>
+                <OrgChartTree
+                  positions={post.orgChart as OrgChartPosition[]}
+                  renderExtra={(p) => (
+                    <input
+                      type="radio"
+                      name="hopedPosition"
+                      aria-label={`${p.title} 희망`}
+                      checked={hopedPositionId === p.id}
+                      onChange={() => setHopedPositionId(p.id)}
+                      className="w-4 h-4 accent-primary cursor-pointer"
+                    />
+                  )}
+                />
+                <button
+                  type="button"
+                  onClick={() => setHopedPositionId(null)}
+                  className={`mt-2 text-xs font-bold ${hopedPositionId === null ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  {hopedPositionId === null ? "● 희망 직책 없음 선택됨" : "○ 희망 직책 없음으로"}
+                </button>
+              </div>
+            )}
             {post.formSchema ? (
               (post.formSchema as any[]).map((q, idx) => (
                 <div key={q.id}>

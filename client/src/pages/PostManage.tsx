@@ -5,7 +5,7 @@ import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { ArrowLeft, Users, CheckCircle, XCircle, Clock, BarChart3, List, Calendar } from "lucide-react";
+import { ArrowLeft, Users, CheckCircle, XCircle, Clock, BarChart3, List, Calendar, Network } from "lucide-react";
 import { Link } from "wouter";
 import {
   BarChart,
@@ -24,6 +24,8 @@ import { FormQuestion } from "./PostForm";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import { OrgChartAssignBoard } from "@/components/orgchart/OrgChartAssignBoard";
+import type { OrgChartPosition } from "@shared/orgChart";
 
 const COLORS = ['#0ea5e9', '#3b82f6', '#8b5cf6', '#d946ef', '#f43f5e', '#f97316', '#eab308', '#22c55e'];
 
@@ -33,7 +35,7 @@ export default function PostManage() {
   const [, navigate] = useLocation();
   const { user } = useAuth();
   
-  const [activeTab, setActiveTab] = useState<"list" | "stats">("list");
+  const [activeTab, setActiveTab] = useState<"list" | "stats" | "org">("list");
   const [rejectAppId, setRejectAppId] = useState<number | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [interviewAppId, setInterviewAppId] = useState<number | null>(null);
@@ -53,6 +55,13 @@ export default function PostManage() {
       toast.success("상태가 업데이트되었습니다.");
     },
     onError: (err) => toast.error(err.message)
+  });
+
+  const assignPositionMutation = trpc.application.assignPosition.useMutation({
+    onSuccess: () => {
+      utils.application.listByPost.invalidate({ postId });
+    },
+    onError: (err) => toast.error(err.message),
   });
 
   const handleRejectSubmit = () => {
@@ -160,6 +169,14 @@ export default function PostManage() {
               >
                 <BarChart3 className="w-4 h-4" /> 지원 통계
               </button>
+              {Array.isArray(postData.post.orgChart) && postData.post.orgChart.length > 0 && (
+                <button
+                  onClick={() => setActiveTab("org")}
+                  className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-bold transition-all ${activeTab === "org" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  <Network className="w-4 h-4" /> 조직도
+                </button>
+              )}
             </div>
           </div>
 
@@ -391,9 +408,20 @@ export default function PostManage() {
             </div>
           )}
 
+          {activeTab === "org" && Array.isArray(postData.post.orgChart) && (
+            <OrgChartAssignBoard
+              positions={postData.post.orgChart as OrgChartPosition[]}
+              applications={appData ?? []}
+              onAssign={(applicationId, positionId) =>
+                assignPositionMutation.mutate({ applicationId, positionId })
+              }
+              busy={assignPositionMutation.isPending}
+            />
+          )}
+
         </div>
       </div>
-      
+
       <Dialog open={!!rejectAppId} onOpenChange={(open) => !open && setRejectAppId(null)}>
         <DialogContent>
           <DialogHeader>

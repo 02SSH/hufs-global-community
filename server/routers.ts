@@ -74,6 +74,7 @@ import {
   createGroupChatMessage,
 } from "./db";
 import { COOKIE_NAME } from "@shared/const";
+import { isValidOrgChart } from "@shared/orgChart";
 import { getSessionCookieOptions } from "./_core/cookies";
 import {
   adminProcedure,
@@ -140,6 +141,24 @@ const formSchemaInput = z.array(z.object({
   options: z.array(z.string()).optional()
 })).optional();
 
+// 조직도(직책 계층) 입력 — 각 직책: id/title/parentId/capacity(+color/desc)
+const orgChartInput = z
+  .array(
+    z.object({
+      id: z.string().min(1).max(30),
+      title: z.string().min(1).max(50),
+      parentId: z.string().max(30).nullable(),
+      capacity: z.number().int().min(1).max(999),
+      color: z.string().max(20).optional(),
+      description: z.string().max(200).optional(),
+    })
+  )
+  .max(50)
+  .optional()
+  .refine((positions) => !positions || isValidOrgChart(positions), {
+    message: "조직도 구조가 올바르지 않습니다 (중복/순환/잘못된 상위 직책).",
+  });
+
 const postCreateInput = z.object({
   category: categoryEnum,
   title: z.string().min(2).max(200),
@@ -151,6 +170,7 @@ const postCreateInput = z.object({
   imageUrl: z.string().optional(),
   hasInterview: z.number().int().min(0).max(1).optional().default(0),
   formSchema: formSchemaInput,
+  orgChart: orgChartInput, // 모집 직책 조직도 (null = 미사용)
   groupId: z.number().optional(), // 연동할 그룹 ID
 });
 
@@ -674,6 +694,7 @@ export const appRouter = router({
           imageUrl: input.imageUrl,
           hasInterview: input.hasInterview,
           formSchema: input.formSchema,
+          orgChart: input.orgChart,
           groupId: input.groupId,
         });
       }),
@@ -694,6 +715,7 @@ export const appRouter = router({
           imageUrl: input.data.imageUrl,
           hasInterview: input.data.hasInterview,
           formSchema: input.data.formSchema,
+          orgChart: input.data.orgChart,
           groupId: input.data.groupId,
         });
       }),
@@ -767,6 +789,7 @@ export const appRouter = router({
           postId: z.number(),
           introduction: z.string().max(300).optional(),
           answers: z.any().optional(),
+          hopedPositionId: z.string().max(30).optional(), // 희망 직책 (조직도)
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -784,11 +807,21 @@ export const appRouter = router({
         if (existing) {
           throw new TRPCError({ code: "CONFLICT", message: "이미 신청한 모집 글입니다." });
         }
+        // 희망 직책: 조직도가 있을 때만 검증, 없으면 무시(null 저장)
+        let hopedPositionId: string | null = null;
+        if (input.hopedPositionId && Array.isArray(post.post.orgChart)) {
+          const exists = post.post.orgChart.some((p) => p.id === input.hopedPositionId);
+          if (!exists) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "유효하지 않은 희망 직책입니다." });
+          }
+          hopedPositionId = input.hopedPositionId;
+        }
         return createApplication({
           postId: input.postId,
           applicantId: ctx.user.id,
           introduction: input.introduction ?? null,
           answers: input.answers,
+          hopedPositionId,
         });
       }),
 
@@ -902,6 +935,71 @@ export const appRouter = router({
         }
 
         return result;
+      }),
+
+    // 지원자를 직책에 배치/해제 (작성자/관리자 전용) — 조직도 기능
+    assignPosition: protectedVerifiedProcedure
+      .input(
+        z.object({
+          applicationId: z.number(),
+          positionId: z.string().max(30).nullable(), // null = 배치 해제
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const { getDb } = await import("./db");
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        const { applications } = await import("../drizzle/schema");
+        const { eq, and, ne } = await import("drizzle-orm");
+
+        const rows = await db
+          .select()
+          .from(applications)
+          .where(eq(applications.id, input.applicationId))
+          .limit(1);
+        if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "신청을 찾을 수 없습니다." });
+        const app = rows[0];
+
+        const post = await getPostById(app.postId);
+        if (!post) throw new TRPCError({ code: "NOT_FOUND" });
+        if (post.post.authorId !== ctx.user.id && ctx.user.role !== "admin") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "처리 권한이 없습니다." });
+        }
+
+        if (input.positionId !== null) {
+          const orgChart = post.post.orgChart;
+          if (!Array.isArray(orgChart)) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "이 글에는 조직도가 없습니다." });
+          }
+          const position = orgChart.find((p) => p.id === input.positionId);
+          if (!position) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "존재하지 않는 직책입니다." });
+          }
+          // 정원 검증: 거절 제외 + 현재 건 제외, 같은 직책 배치 수 < capacity
+          const occupants = await db
+            .select({ id: applications.id })
+            .from(applications)
+            .where(
+              and(
+                eq(applications.postId, app.postId),
+                eq(applications.assignedPositionId, input.positionId),
+                ne(applications.status, "거절"),
+                ne(applications.id, input.applicationId)
+              )
+            );
+          if (occupants.length >= position.capacity) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: `직책 정원(${position.capacity}명)을 초과했습니다.`,
+            });
+          }
+        }
+
+        await db
+          .update(applications)
+          .set({ assignedPositionId: input.positionId })
+          .where(eq(applications.id, input.applicationId));
+        return { success: true };
       }),
   }),
 

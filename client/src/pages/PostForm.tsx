@@ -9,9 +9,11 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { toast } from "sonner";
-import { ArrowLeft, Plus, X, Image as ImageIcon, Loader2, Trash2, GripVertical, Settings2 } from "lucide-react";
+import { ArrowLeft, Plus, X, Image as ImageIcon, Loader2, Trash2, GripVertical, Settings2, Network } from "lucide-react";
 import { Link } from "wouter";
 import { nanoid } from "nanoid";
+import { OrgChartBuilder } from "@/components/orgchart/OrgChartBuilder";
+import type { OrgChartPosition } from "@shared/orgChart";
 
 // 폼 빌더 타입 정의
 export type FormQuestionType = "text" | "select";
@@ -60,6 +62,7 @@ export default function PostForm() {
   const [isTemplateApplied, setIsTemplateApplied] = useState(false);
   const [groupId, setGroupId] = useState<number | null>(null);
   const [hasInterview, setHasInterview] = useState<number>(0);
+  const [orgChart, setOrgChart] = useState<OrgChartPosition[]>([]);
 
   // 내가 리더인 그룹 조회
   const { data: myGroups = [] } = trpc.group.myGroups.useQuery(undefined, {
@@ -85,6 +88,7 @@ export default function PostForm() {
       setImageUrl(post.imageUrl);
       setGroupId((post as any).groupId || null); // 연동된 그룹 ID 로드
       setHasInterview((post as any).hasInterview ?? 0); // 면접 여부 로드
+      setOrgChart(((post as any).orgChart as OrgChartPosition[]) ?? []); // 조직도 로드
       if (post.deadline) {
         const d = new Date(post.deadline);
         // datetime-local format: YYYY-MM-DDTHH:mm
@@ -229,6 +233,7 @@ export default function PostForm() {
       imageUrl: imageUrl || undefined,
       hasInterview,
       formSchema,
+      orgChart: orgChart.length ? orgChart : undefined,
       groupId: groupId || undefined,
     };
 
@@ -528,6 +533,20 @@ export default function PostForm() {
                   ))}
                 </div>
               )}
+            </div>
+
+            {/* 조직도(직책 계층) 구성 섹션 */}
+            <div className="space-y-4 pt-6 border-t border-border/50">
+              <div>
+                <Label className="font-bold text-lg flex items-center gap-2">
+                  <Network className="w-5 h-5 text-primary" />
+                  모집 조직도 (선택)
+                </Label>
+                <p className="text-sm text-muted-foreground mt-1">
+                  모집할 직책을 계층으로 구성하면, 지원자를 직책별로 배치해 한눈에 관리할 수 있습니다.
+                </p>
+              </div>
+              <OrgChartBuilder value={orgChart} onChange={setOrgChart} />
             </div>
 
             <div className="flex gap-4 pt-6 border-t border-border/50">

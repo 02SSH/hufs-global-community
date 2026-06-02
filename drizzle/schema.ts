@@ -202,6 +202,22 @@ export type InsertAuditLog = typeof auditLog.$inferInsert;
 // ============================================================================
 // 모집 게시글
 // ============================================================================
+
+/**
+ * 모집 글 조직도(Org Chart) — 직책 계층의 한 칸.
+ * posts.orgChart(jsonb)에 배열로 저장한다. id 는 nanoid 소프트참조 키이며,
+ * applications.hopedPositionId / assignedPositionId 가 이 id 를 가리킨다.
+ */
+export interface OrgChartPosition {
+  id: string; // nanoid, 소프트참조 키
+  title: string; // 직책명 (예: "회장", "기획팀장")
+  parentId: string | null; // 상위 직책 id, 루트는 null
+  capacity: number; // 해당 직책 모집 정원 (>= 1)
+  color?: string; // 시각화용 색 (선택)
+  description?: string; // 직책 설명 (선택)
+}
+export type PostOrgChart = OrgChartPosition[];
+
 export const posts = pgTable("posts", {
   id: serial("id").primaryKey(),
   authorId: integer("authorId").notNull(),
@@ -215,6 +231,7 @@ export const posts = pgTable("posts", {
   deadline: timestamp("deadline"),
   keywords: text("keywords"),
   formSchema: jsonb("formSchema"),
+  orgChart: jsonb("orgChart").$type<PostOrgChart>(), // 모집 직책 조직도 (null = 미사용)
   imageUrl: text("imageUrl"),
   hasInterview: integer("hasInterview").default(0).notNull(),
   meetingType: varchar("meetingType", { length: 50 })
@@ -283,6 +300,8 @@ export const applications = pgTable(
     applicantId: integer("applicantId").notNull(),
     introduction: text("introduction"),
     answers: jsonb("answers"),
+    hopedPositionId: varchar("hopedPositionId", { length: 30 }), // 지원자가 선택한 희망 직책 id (orgChart 소프트참조)
+    assignedPositionId: varchar("assignedPositionId", { length: 30 }), // 작성자가 확정 배치한 직책 id (orgChart 소프트참조)
     status: varchar("status", { length: 20 })
       .$type<"대기중" | "1차합격" | "수락" | "거절">()
       .default("대기중")
