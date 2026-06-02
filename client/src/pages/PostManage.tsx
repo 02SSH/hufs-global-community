@@ -25,6 +25,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { OrgChartAssignBoard } from "@/components/orgchart/OrgChartAssignBoard";
+import { OrgChartDiagram } from "@/components/orgchart/OrgChartDiagram";
 import type { OrgChartPosition } from "@shared/orgChart";
 
 const COLORS = ['#0ea5e9', '#3b82f6', '#8b5cf6', '#d946ef', '#f43f5e', '#f97316', '#eab308', '#22c55e'];
@@ -40,6 +41,7 @@ export default function PostManage() {
   const [rejectReason, setRejectReason] = useState("");
   const [interviewAppId, setInterviewAppId] = useState<number | null>(null);
   const [interviewDetails, setInterviewDetails] = useState("");
+  const [orgInfoPos, setOrgInfoPos] = useState<OrgChartPosition | null>(null);
 
   const { data: postData, isLoading: postLoading } = trpc.post.get.useQuery({ id: postId }, { enabled: !!postId });
   const { data: appData, isLoading: appLoading } = trpc.application.listByPost.useQuery({ postId }, { enabled: !!postId });
@@ -409,18 +411,84 @@ export default function PostManage() {
           )}
 
           {activeTab === "org" && Array.isArray(postData.post.orgChart) && (
-            <OrgChartAssignBoard
-              positions={postData.post.orgChart as OrgChartPosition[]}
-              applications={appData ?? []}
-              onAssign={(applicationId, positionId) =>
-                assignPositionMutation.mutate({ applicationId, positionId })
-              }
-              busy={assignPositionMutation.isPending}
-            />
+            <div className="space-y-8">
+              <div>
+                <h3 className="font-black text-lg mb-1">조직도</h3>
+                <p className="text-sm text-muted-foreground mb-4">
+                  직책을 누르면 배치된 지원자의 상태·연락처·공개 동의 여부를 볼 수 있어요.
+                </p>
+                <OrgChartDiagram
+                  positions={postData.post.orgChart as OrgChartPosition[]}
+                  renderMeta={(p) => {
+                    const members = (appData ?? []).filter(
+                      (a) => a.application.assignedPositionId === p.id && a.application.status !== "거절"
+                    );
+                    return (
+                      <>
+                        <span className="block text-muted-foreground">{members.length}/{p.capacity}</span>
+                        {members.length > 0 && (
+                          <span className="block font-semibold text-foreground">
+                            {members.map((m) => m.applicantName ?? "(이름 없음)").join(", ")}
+                          </span>
+                        )}
+                      </>
+                    );
+                  }}
+                  onNodeClick={(p) => setOrgInfoPos(p)}
+                  spacing={(postData.post as any).orgChartSettings?.spacing}
+                  layout={(postData.post as any).orgChartSettings?.layout}
+                />
+              </div>
+              <OrgChartAssignBoard
+                positions={postData.post.orgChart as OrgChartPosition[]}
+                applications={appData ?? []}
+                onAssign={(applicationId, positionId) =>
+                  assignPositionMutation.mutate({ applicationId, positionId })
+                }
+                busy={assignPositionMutation.isPending}
+              />
+            </div>
           )}
 
         </div>
       </div>
+
+      {/* 직책 배치자 상세 (작성자 — 전체 정보 + 공개 동의 여부) */}
+      <Dialog open={!!orgInfoPos} onOpenChange={(open) => !open && setOrgInfoPos(null)}>
+        <DialogContent className="rounded-2xl max-w-md">
+          <DialogHeader>
+            <DialogTitle>{orgInfoPos?.title} · 배치자</DialogTitle>
+            <DialogDescription>정원 {orgInfoPos?.capacity}명 (거절 제외)</DialogDescription>
+          </DialogHeader>
+          <div className="py-2 space-y-2 max-h-[60vh] overflow-y-auto">
+            {(() => {
+              const list = orgInfoPos
+                ? (appData ?? []).filter(
+                    (a) => a.application.assignedPositionId === orgInfoPos.id && a.application.status !== "거절"
+                  )
+                : [];
+              if (list.length === 0)
+                return <p className="text-sm text-muted-foreground py-6 text-center">배치된 지원자가 없습니다.</p>;
+              return list.map((a) => (
+                <div key={a.application.id} className="rounded-xl border border-border p-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-bold text-sm">{a.applicantName ?? "(이름 없음)"}</span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground">{a.application.status}</span>
+                    {a.application.publicContactConsent === 1 ? (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary">연락처 공개 동의</span>
+                    ) : (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground">비공개</span>
+                    )}
+                  </div>
+                  {a.application.publicContact && (
+                    <p className="text-xs text-foreground/80 mt-1.5">연락처: {a.application.publicContact}</p>
+                  )}
+                </div>
+              ));
+            })()}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!rejectAppId} onOpenChange={(open) => !open && setRejectAppId(null)}>
         <DialogContent>

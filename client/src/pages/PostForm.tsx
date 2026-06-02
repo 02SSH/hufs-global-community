@@ -13,7 +13,9 @@ import { ArrowLeft, Plus, X, Image as ImageIcon, Loader2, Trash2, GripVertical, 
 import { Link } from "wouter";
 import { nanoid } from "nanoid";
 import { OrgChartBuilder } from "@/components/orgchart/OrgChartBuilder";
-import type { OrgChartPosition } from "@shared/orgChart";
+import { OrgChartCanvas } from "@/components/orgchart/OrgChartCanvas";
+import type { OrgChartPosition, OrgChartSettings } from "@shared/orgChart";
+import { computeAutoLayout } from "@shared/orgChart";
 
 // 폼 빌더 타입 정의
 export type FormQuestionType = "text" | "select";
@@ -63,6 +65,7 @@ export default function PostForm() {
   const [groupId, setGroupId] = useState<number | null>(null);
   const [hasInterview, setHasInterview] = useState<number>(0);
   const [orgChart, setOrgChart] = useState<OrgChartPosition[]>([]);
+  const [orgChartSettings, setOrgChartSettings] = useState<OrgChartSettings>({});
 
   // 내가 리더인 그룹 조회
   const { data: myGroups = [] } = trpc.group.myGroups.useQuery(undefined, {
@@ -89,6 +92,7 @@ export default function PostForm() {
       setGroupId((post as any).groupId || null); // 연동된 그룹 ID 로드
       setHasInterview((post as any).hasInterview ?? 0); // 면접 여부 로드
       setOrgChart(((post as any).orgChart as OrgChartPosition[]) ?? []); // 조직도 로드
+      setOrgChartSettings(((post as any).orgChartSettings as OrgChartSettings) ?? {}); // 조직도 설정 로드
       if (post.deadline) {
         const d = new Date(post.deadline);
         // datetime-local format: YYYY-MM-DDTHH:mm
@@ -221,7 +225,11 @@ export default function PostForm() {
       toast.error("제목과 내용을 입력해주세요.");
       return;
     }
-    
+    if (orgChart.some((p) => !p.title.trim())) {
+      toast.error("조직도의 모든 직책 이름을 입력해주세요.");
+      return;
+    }
+
     const payload = {
       category,
       title: title.trim(),
@@ -233,7 +241,8 @@ export default function PostForm() {
       imageUrl: imageUrl || undefined,
       hasInterview,
       formSchema,
-      orgChart: orgChart.length ? orgChart : undefined,
+      orgChart: orgChart.length ? orgChart : null,
+      orgChartSettings: orgChart.length ? orgChartSettings : undefined,
       groupId: groupId || undefined,
     };
 
@@ -546,7 +555,56 @@ export default function PostForm() {
                   모집할 직책을 계층으로 구성하면, 지원자를 직책별로 배치해 한눈에 관리할 수 있습니다.
                 </p>
               </div>
+              {orgChart.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-bold">배치 방식</span>
+                  <button
+                    type="button"
+                    onClick={() => setOrgChartSettings({ ...orgChartSettings, layout: "auto" })}
+                    className={`rounded-lg px-3 py-1 text-xs font-bold transition-colors ${orgChartSettings.layout !== "free" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+                  >
+                    자동 정렬
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (orgChartSettings.layout !== "free") setOrgChart(computeAutoLayout(orgChart));
+                      setOrgChartSettings({ ...orgChartSettings, layout: "free" });
+                    }}
+                    className={`rounded-lg px-3 py-1 text-xs font-bold transition-colors ${orgChartSettings.layout === "free" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+                  >
+                    자유 배치
+                  </button>
+                </div>
+              )}
+              {orgChartSettings.layout === "free" && orgChart.length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground">
+                    박스를 드래그해 위치를 자유롭게 옮기세요. (이름·구조 편집은 아래 목록에서)
+                  </p>
+                  <OrgChartCanvas positions={orgChart} editable onPositionsChange={setOrgChart} />
+                </div>
+              )}
               <OrgChartBuilder value={orgChart} onChange={setOrgChart} />
+              {orgChart.length > 0 && orgChartSettings.layout !== "free" && (
+                <div className="flex items-center gap-3 pt-1">
+                  <Label className="shrink-0 text-sm font-bold">박스 간격</Label>
+                  <input
+                    type="range"
+                    min={8}
+                    max={64}
+                    step={4}
+                    value={orgChartSettings.spacing ?? 20}
+                    onChange={(e) =>
+                      setOrgChartSettings({ ...orgChartSettings, spacing: parseInt(e.target.value) })
+                    }
+                    className="flex-1 accent-primary"
+                  />
+                  <span className="w-12 text-right text-xs text-muted-foreground">
+                    {orgChartSettings.spacing ?? 20}px
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="flex gap-4 pt-6 border-t border-border/50">

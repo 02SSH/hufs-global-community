@@ -215,8 +215,16 @@ export interface OrgChartPosition {
   capacity: number; // 해당 직책 모집 정원 (>= 1)
   color?: string; // 시각화용 색 (선택)
   description?: string; // 직책 설명 (선택)
+  x?: number; // 자유 배치(free 모드) 좌표 (jsonb 라 DB 무변경)
+  y?: number;
 }
 export type PostOrgChart = OrgChartPosition[];
+
+/** 조직도 차트 레벨 설정 (posts.orgChartSettings). null = auto·기본 간격 */
+export interface OrgChartSettings {
+  layout?: "auto" | "free"; // 배치 모드 (기본 auto)
+  spacing?: number; // 박스 간격(px) — 기본값은 렌더에서 적용
+}
 
 export const posts = pgTable("posts", {
   id: serial("id").primaryKey(),
@@ -232,6 +240,7 @@ export const posts = pgTable("posts", {
   keywords: text("keywords"),
   formSchema: jsonb("formSchema"),
   orgChart: jsonb("orgChart").$type<PostOrgChart>(), // 모집 직책 조직도 (null = 미사용)
+  orgChartSettings: jsonb("orgChartSettings").$type<OrgChartSettings>(), // 조직도 설정(레이아웃·간격)
   imageUrl: text("imageUrl"),
   hasInterview: integer("hasInterview").default(0).notNull(),
   meetingType: varchar("meetingType", { length: 50 })
@@ -302,6 +311,8 @@ export const applications = pgTable(
     answers: jsonb("answers"),
     hopedPositionId: varchar("hopedPositionId", { length: 30 }), // 지원자가 선택한 희망 직책 id (orgChart 소프트참조)
     assignedPositionId: varchar("assignedPositionId", { length: 30 }), // 작성자가 확정 배치한 직책 id (orgChart 소프트참조)
+    publicContactConsent: integer("publicContactConsent").notNull().default(0), // 조직도 연락처 공개 동의 (본인)
+    publicContact: varchar("publicContact", { length: 100 }), // 공개 연락 수단 (동의 시 필수)
     status: varchar("status", { length: 20 })
       .$type<"대기중" | "1차합격" | "수락" | "거절">()
       .default("대기중")

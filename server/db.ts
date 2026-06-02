@@ -1,6 +1,7 @@
 import { and, desc, eq, like, or, sql, inArray, gte, lt, isNotNull, notInArray, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { groupPublicOrgMembers } from "../shared/orgChart";
 import {
   Application,
   InsertApplication,
@@ -686,6 +687,26 @@ export async function getApplicationsByPost(postId: number) {
     .leftJoin(users, eq(applications.applicantId, users.id))
     .where(eq(applications.postId, postId))
     .orderBy(desc(applications.createdAt));
+}
+
+// * 공개 조직도용 — 특정 글의 '수락' + 직책 배치된 멤버를 직책별로 반환한다.
+//   연락처는 본인이 동의(publicContactConsent=1)한 경우에만 포함한다.
+//   (privacy 게이팅 — 미동의 연락처는 서버에서 절대 반환하지 않는다.)
+export async function getOrgChartPublicMembers(postId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({
+      positionId: applications.assignedPositionId,
+      name: users.name,
+      consent: applications.publicContactConsent,
+      contact: applications.publicContact,
+    })
+    .from(applications)
+    .leftJoin(users, eq(applications.applicantId, users.id))
+    .where(and(eq(applications.postId, postId), eq(applications.status, "수락")))
+    .orderBy(desc(applications.createdAt));
+  return groupPublicOrgMembers(rows);
 }
 
 // * 특정 사용자가 신청한 내역들을 조회하는 함수 (내 신청 현황용)

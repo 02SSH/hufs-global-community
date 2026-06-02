@@ -68,7 +68,7 @@ function OrgNode({
         {renderExtra && <div className="ml-auto">{renderExtra(node)}</div>}
       </div>
       {node.children.length > 0 && (
-        <div className="ml-4 mt-1.5 space-y-1.5 border-l-2 border-border/50 pl-3">
+        <div className="ml-4 mt-1.5 space-y-1.5 border-l-2 border-dashed border-muted-foreground/50 pl-3">
           {node.children.map((child) => (
             <OrgNode
               key={child.id}

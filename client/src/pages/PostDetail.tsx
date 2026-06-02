@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import MessageModal from "@/components/MessageModal";
 import ReportDialog from "@/components/ReportDialog";
 import { OrgChartTree } from "@/components/orgchart/OrgChartTree";
+import { OrgChartDiagram } from "@/components/orgchart/OrgChartDiagram";
 import type { OrgChartPosition } from "@shared/orgChart";
 import {
   Dialog,
@@ -93,6 +94,9 @@ export default function PostDetail() {
   const [introduction, setIntroduction] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [hopedPositionId, setHopedPositionId] = useState<string | null>(null);
+  const [publicConsent, setPublicConsent] = useState(false);
+  const [publicContact, setPublicContact] = useState("");
+  const [orgInfoPosition, setOrgInfoPosition] = useState<OrgChartPosition | null>(null);
   const [messageModalOpen, setMessageModalOpen] = useState(false);
   const [selectedReceiver, setSelectedReceiver] = useState<{ id: number; name: string } | null>(null);
   const [commentContent, setCommentContent] = useState("");
@@ -139,6 +143,19 @@ export default function PostDetail() {
 
   const { data: commentList, isLoading: commentsLoading } = trpc.comment.list.useQuery({ postId });
 
+  // 공개 조직도 멤버 (수락 확정자 — 동의자만 연락처 포함, 서버 게이팅)
+  const { data: orgMembers } = trpc.application.orgChartMembers.useQuery(
+    { postId },
+    {
+      enabled:
+        !!postId &&
+        Array.isArray(data?.post.orgChart) &&
+        (data?.post.orgChart as any[]).length > 0,
+    }
+  );
+  const membersByPosition = new Map<string, { name: string; contact: string | null }[]>();
+  (orgMembers ?? []).forEach((g) => membersByPosition.set(g.positionId, g.members));
+
   // Mutations
   const applyMutation = trpc.application.submit.useMutation({
     onSuccess: () => {
@@ -147,6 +164,8 @@ export default function PostDetail() {
       setIntroduction("");
       setAnswers({});
       setHopedPositionId(null);
+      setPublicConsent(false);
+      setPublicContact("");
       utils.application.checkMyApplication.invalidate({ postId });
     },
     onError: (err) => {
@@ -157,6 +176,18 @@ export default function PostDetail() {
 
   const handleApply = () => {
     const hoped = hopedPositionId ?? undefined;
+    const orgChart = data?.post.orgChart as any[] | null | undefined;
+    const hasOrg = Array.isArray(orgChart) && orgChart.length > 0;
+    const consent = hasOrg && publicConsent ? 1 : 0;
+    const contact = publicContact.trim();
+    if (consent === 1 && !contact) {
+      toast.error("연락처 공개에 동의하려면 연락처를 입력해주세요.");
+      return;
+    }
+    const consentFields = {
+      publicContactConsent: consent,
+      publicContact: consent === 1 ? contact : undefined,
+    };
     if (data?.post.formSchema) {
       const schema = data.post.formSchema as any[];
       const missing = schema.find(q => q.required && !answers[q.id]?.trim());
@@ -164,9 +195,9 @@ export default function PostDetail() {
         toast.error(`"${missing.question}" 항목은 필수입니다.`);
         return;
       }
-      applyMutation.mutate({ postId, introduction: "자체 폼 지원서 제출", answers, hopedPositionId: hoped });
+      applyMutation.mutate({ postId, introduction: "자체 폼 지원서 제출", answers, hopedPositionId: hoped, ...consentFields });
     } else {
-      applyMutation.mutate({ postId, introduction: introduction || undefined, hopedPositionId: hoped });
+      applyMutation.mutate({ postId, introduction: introduction || undefined, hopedPositionId: hoped, ...consentFields });
     }
   };
 
@@ -456,6 +487,37 @@ export default function PostDetail() {
                       </Button>
                     </Link>
                   </div>
+                </div>
+              )}
+
+              {/* 모집 조직도 (공개) */}
+              {Array.isArray(post.orgChart) && post.orgChart.length > 0 && (
+                <div className="mt-16 pt-12 border-t border-border">
+                  <h2 className="text-xl font-black mb-2 flex items-center gap-2">
+                    <Users className="w-6 h-6 text-primary" /> 모집 조직도
+                  </h2>
+                  <p className="text-sm text-muted-foreground font-medium mb-6">
+                    직책을 누르면 배치된 멤버를 볼 수 있어요.
+                  </p>
+                  <OrgChartDiagram
+                    positions={post.orgChart as OrgChartPosition[]}
+                    renderMeta={(p) => {
+                      const ms = membersByPosition.get(p.id) ?? [];
+                      return (
+                        <>
+                          <span className="block text-muted-foreground">{ms.length}/{p.capacity}</span>
+                          {ms.length > 0 && (
+                            <span className="block font-semibold text-foreground">
+                              {ms.map((x) => x.name).join(", ")}
+                            </span>
+                          )}
+                        </>
+                      );
+                    }}
+                    onNodeClick={(p) => setOrgInfoPosition(p)}
+                    spacing={(post as any).orgChartSettings?.spacing}
+                    layout={(post as any).orgChartSettings?.layout}
+                  />
                 </div>
               )}
 
@@ -817,11 +879,75 @@ export default function PostDetail() {
                 <p className="text-[11px] text-muted-foreground mt-2 text-right font-bold px-1">{introduction.length}/300자</p>
               </div>
             )}
+            {Array.isArray(post.orgChart) && post.orgChart.length > 0 && (
+              <div className="rounded-2xl border border-border bg-muted/20 p-4">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={publicConsent}
+                    onChange={(e) => setPublicConsent(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-primary rounded shrink-0"
+                  />
+                  <span className="text-sm font-medium leading-snug">
+                    최종 합격해 조직도에 배치되면, 모집 글 조직도에 <b className="font-black">내 이름과 아래 연락처를 공개</b>하는 데 동의합니다.
+                  </span>
+                </label>
+                <p className="text-[11px] text-muted-foreground mt-2 pl-[26px] leading-relaxed">
+                  동의하지 않아도 합격에 영향이 없습니다. 수락 시 이름은 공개되며 연락처만 비공개됩니다. '내 신청 내역'에서 언제든 철회할 수 있습니다.
+                </p>
+                {publicConsent && (
+                  <input
+                    type="text"
+                    value={publicContact}
+                    onChange={(e) => setPublicContact(e.target.value)}
+                    maxLength={100}
+                    placeholder="공개할 연락 수단 — 예: 카카오톡 ID, 이메일 (글에 그대로 표시됩니다)"
+                    className="mt-3 w-full h-11 px-3 rounded-xl border border-border bg-background text-sm outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                  />
+                )}
+              </div>
+            )}
           </div>
           <DialogFooter className="gap-2 sm:gap-0 sticky bottom-0 pt-4 bg-background border-t border-border mt-4 pb-2">
             <Button variant="ghost" className="rounded-xl font-bold" onClick={() => setApplyDialogOpen(false)}>다음에 할게요</Button>
             <Button onClick={handleApply} disabled={applyMutation.isPending} className="font-black rounded-xl px-8 shadow-lg shadow-primary/20">보내기</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 직책 멤버 정보 (공개 조직도 노드 클릭) */}
+      <Dialog open={!!orgInfoPosition} onOpenChange={(o) => !o && setOrgInfoPosition(null)}>
+        <DialogContent className="rounded-3xl max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-black">{orgInfoPosition?.title}</DialogTitle>
+            <DialogDescription className="font-medium">
+              정원 {orgInfoPosition?.capacity}명 · 배치된 멤버
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2 space-y-2">
+            {(() => {
+              const ms = orgInfoPosition
+                ? membersByPosition.get(orgInfoPosition.id) ?? []
+                : [];
+              if (ms.length === 0)
+                return (
+                  <p className="text-sm text-muted-foreground py-6 text-center">
+                    아직 배치된 멤버가 없습니다.
+                  </p>
+                );
+              return ms.map((m, i) => (
+                <div
+                  key={i}
+                  className="flex items-center justify-between rounded-xl border border-border p-3"
+                >
+                  <span className="text-sm font-bold">{m.name}</span>
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {m.contact ? m.contact : "연락처 비공개"}
+                  </span>
+                </div>
+              ));
+            })()}
+          </div>
         </DialogContent>
       </Dialog>
 

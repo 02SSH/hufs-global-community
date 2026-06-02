@@ -82,6 +82,15 @@ export default function MyPage() {
     },
   });
 
+  // 조직도 연락처 공개 동의 설정/철회
+  const setPublicConsentMutation = trpc.application.setPublicConsent.useMutation({
+    onSuccess: () => {
+      toast.success("조직도 공개 설정이 변경되었습니다.");
+      utils.application.listByUser.invalidate();
+    },
+    onError: (err) => toast.error(err.message || "설정 변경에 실패했습니다."),
+  });
+
   const toggleBookmarkMutation = trpc.post.toggleBookmark.useMutation({
     onMutate: () => {
       const toastId = toast.loading("처리 중...");
@@ -355,6 +364,34 @@ export default function MyPage() {
                             </div>
                           )}
                           <p className="text-[11px] text-muted-foreground mt-2 font-medium">{new Date(application.createdAt).toLocaleDateString("ko-KR")} 신청</p>
+                          {Array.isArray((post as any).orgChart) && (post as any).orgChart.length > 0 && application.status !== "거절" && (
+                            <button
+                              type="button"
+                              disabled={setPublicConsentMutation.isPending}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                const on = (application as any).publicContactConsent === 1;
+                                if (on) {
+                                  setPublicConsentMutation.mutate({ applicationId: application.id, consent: 0 });
+                                } else {
+                                  const c = window.prompt("조직도에 공개할 연락처를 입력하세요 (예: 카카오톡 ID, 이메일)", (application as any).publicContact || "");
+                                  if (c && c.trim()) {
+                                    setPublicConsentMutation.mutate({ applicationId: application.id, consent: 1, publicContact: c.trim() });
+                                  }
+                                }
+                              }}
+                              className={`mt-2 inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border transition-colors ${
+                                (application as any).publicContactConsent === 1
+                                  ? "bg-primary/10 text-primary border-primary/20"
+                                  : "bg-muted text-muted-foreground border-border hover:bg-muted/70"
+                              }`}
+                            >
+                              {(application as any).publicContactConsent === 1
+                                ? `조직도 연락처 공개 ON · ${(application as any).publicContact}`
+                                : "조직도 연락처 공개 OFF"}
+                            </button>
+                          )}
                         </div>
                         <ArrowRight className="w-4 h-4 text-muted-foreground flex-shrink-0 group-hover:text-primary transition-colors mt-1" />
                       </div>

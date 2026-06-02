@@ -108,17 +108,21 @@ export function OrgChartAssignBoard({
     <div className="space-y-3">
       {ordered.map(({ node, depth }) => {
         const assigned = byPosition.get(node.id) ?? [];
+        // 정원 점유 = 거절 제외 배치 수 (서버 정원 검증과 동일 기준)
+        const occupied = assigned.filter(
+          (a) => a.application.status !== "거절"
+        ).length;
         const accepted = assigned.filter(
           (a) => a.application.status === "수락"
         ).length;
-        const filled = accepted >= node.capacity;
+        const filled = occupied >= node.capacity;
         return (
           <div
             key={node.id}
             className="rounded-xl border border-border bg-card p-3"
             style={{ marginLeft: depth * 20 }}
           >
-            <div className="mb-2 flex items-center gap-2">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
               <span
                 className="text-sm font-bold"
                 style={node.color ? { color: node.color } : undefined}
@@ -131,14 +135,13 @@ export function OrgChartAssignBoard({
                     ? "bg-green-100 text-green-700"
                     : "bg-muted text-muted-foreground"
                 }`}
+                title="거절 제외 배치 수 / 정원"
               >
-                충원 {accepted}/{node.capacity}
+                정원 {occupied}/{node.capacity}
               </span>
-              {assigned.length > accepted && (
-                <span className="text-[11px] text-muted-foreground">
-                  (배치 {assigned.length})
-                </span>
-              )}
+              <span className="text-[11px] text-muted-foreground">
+                수락 {accepted}
+              </span>
             </div>
             {assigned.length > 0 ? (
               <div className="space-y-1.5">

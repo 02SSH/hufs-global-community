@@ -151,13 +151,24 @@ const orgChartInput = z
       capacity: z.number().int().min(1).max(999),
       color: z.string().max(20).optional(),
       description: z.string().max(200).optional(),
+      x: z.number().optional(),
+      y: z.number().optional(),
     })
   )
   .max(50)
+  .nullable() // null = 조직도 비우기(수정 시 명시적 해제)
   .optional()
   .refine((positions) => !positions || isValidOrgChart(positions), {
     message: "조직도 구조가 올바르지 않습니다 (중복/순환/잘못된 상위 직책).",
   });
+
+// 조직도 차트 설정 (레이아웃·간격)
+const orgChartSettingsInput = z
+  .object({
+    layout: z.enum(["auto", "free"]).optional(),
+    spacing: z.number().int().min(0).max(400).optional(),
+  })
+  .optional();
 
 const postCreateInput = z.object({
   category: categoryEnum,
@@ -171,6 +182,7 @@ const postCreateInput = z.object({
   hasInterview: z.number().int().min(0).max(1).optional().default(0),
   formSchema: formSchemaInput,
   orgChart: orgChartInput, // 모집 직책 조직도 (null = 미사용)
+  orgChartSettings: orgChartSettingsInput, // 조직도 레이아웃·간격 설정
   groupId: z.number().optional(), // 연동할 그룹 ID
 });
 
@@ -695,6 +707,7 @@ export const appRouter = router({
           hasInterview: input.hasInterview,
           formSchema: input.formSchema,
           orgChart: input.orgChart,
+          orgChartSettings: input.orgChartSettings,
           groupId: input.groupId,
         });
       }),
@@ -708,7 +721,7 @@ export const appRouter = router({
         if (existing.post.authorId !== ctx.user.id && ctx.user.role !== "admin") {
           throw new TRPCError({ code: "FORBIDDEN", message: "수정 권한이 없습니다." });
         }
-        return updatePost(input.id, {
+        const updated = await updatePost(input.id, {
           ...input.data,
           deadline: input.data.deadline ? new Date(input.data.deadline) : undefined,
           keywords: input.data.keywords ? JSON.stringify(input.data.keywords) : undefined,
@@ -716,8 +729,44 @@ export const appRouter = router({
           hasInterview: input.data.hasInterview,
           formSchema: input.data.formSchema,
           orgChart: input.data.orgChart,
+          orgChartSettings: input.data.orgChartSettings,
           groupId: input.data.groupId,
         });
+
+        // 조직도가 이번 수정에 포함됐다면, 사라진 직책을 가리키는 배치/희망 참조를 정리한다
+        // (소프트참조 무결성 — 삭제된 직책에 묶인 지원자가 보드에서 증발하는 것 방지).
+        if (input.data.orgChart !== undefined) {
+          const { getDb } = await import("./db");
+          const rdb = await getDb();
+          if (rdb) {
+            const { applications } = await import("../drizzle/schema");
+            const { eq, and, isNotNull, notInArray } = await import("drizzle-orm");
+            const validIds = Array.isArray(input.data.orgChart)
+              ? input.data.orgChart.map((p) => p.id)
+              : [];
+            if (validIds.length > 0) {
+              await rdb
+                .update(applications)
+                .set({ assignedPositionId: null })
+                .where(and(eq(applications.postId, input.id), isNotNull(applications.assignedPositionId), notInArray(applications.assignedPositionId, validIds)));
+              await rdb
+                .update(applications)
+                .set({ hopedPositionId: null })
+                .where(and(eq(applications.postId, input.id), isNotNull(applications.hopedPositionId), notInArray(applications.hopedPositionId, validIds)));
+            } else {
+              await rdb
+                .update(applications)
+                .set({ assignedPositionId: null })
+                .where(and(eq(applications.postId, input.id), isNotNull(applications.assignedPositionId)));
+              await rdb
+                .update(applications)
+                .set({ hopedPositionId: null })
+                .where(and(eq(applications.postId, input.id), isNotNull(applications.hopedPositionId)));
+            }
+          }
+        }
+
+        return updated;
       }),
 
     // 게시글 삭제 (작성자 또는 관리자만 가능) — 정회원 전제
@@ -790,6 +839,8 @@ export const appRouter = router({
           introduction: z.string().max(300).optional(),
           answers: z.any().optional(),
           hopedPositionId: z.string().max(30).optional(), // 희망 직책 (조직도)
+          publicContactConsent: z.number().int().min(0).max(1).optional(), // 조직도 연락처 공개 동의
+          publicContact: z.string().max(100).optional(), // 공개 연락 수단
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -816,13 +867,63 @@ export const appRouter = router({
           }
           hopedPositionId = input.hopedPositionId;
         }
+        // 조직도 연락처 공개 동의: 동의(1)하면 연락처 필수
+        const consent = input.publicContactConsent === 1 ? 1 : 0;
+        const publicContact = input.publicContact?.trim() || null;
+        if (consent === 1 && !publicContact) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "연락처 공개에 동의하려면 연락처를 입력해야 합니다." });
+        }
         return createApplication({
           postId: input.postId,
           applicantId: ctx.user.id,
           introduction: input.introduction ?? null,
           answers: input.answers,
           hopedPositionId,
+          publicContactConsent: consent,
+          publicContact: consent === 1 ? publicContact : null,
         });
+      }),
+
+    // 조직도 연락처 공개 동의 설정/철회 — 본인 신청만
+    setPublicConsent: protectedVerifiedProcedure
+      .input(
+        z.object({
+          applicationId: z.number(),
+          consent: z.number().int().min(0).max(1),
+          publicContact: z.string().max(100).optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const application = await getApplicationById(input.applicationId);
+        if (!application) throw new TRPCError({ code: "NOT_FOUND", message: "신청 내역을 찾을 수 없습니다." });
+        if (application.applicantId !== ctx.user.id) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "본인의 신청만 설정할 수 있습니다." });
+        }
+        const contact = input.publicContact?.trim() || null;
+        if (input.consent === 1 && !contact) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "연락처 공개에 동의하려면 연락처를 입력해야 합니다." });
+        }
+        const { getDb } = await import("./db");
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        const { applications } = await import("../drizzle/schema");
+        const { eq } = await import("drizzle-orm");
+        await db
+          .update(applications)
+          .set({
+            publicContactConsent: input.consent,
+            publicContact: input.consent === 1 ? contact : null,
+          })
+          .where(eq(applications.id, input.applicationId));
+        return { success: true };
+      }),
+
+    // 공개 조직도용 — 직책별 '수락' 확정 배치자 (동의자만 연락처 포함, publicProcedure)
+    orgChartMembers: publicProcedure
+      .input(z.object({ postId: z.number() }))
+      .query(async ({ input }) => {
+        const { getOrgChartPublicMembers } = await import("./db");
+        return getOrgChartPublicMembers(input.postId);
       }),
 
     // 특정 글에 대한 나의 신청 여부 확인
@@ -950,7 +1051,7 @@ export const appRouter = router({
         const db = await getDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const { applications } = await import("../drizzle/schema");
-        const { eq, and, ne } = await import("drizzle-orm");
+        const { eq, and, ne, sql } = await import("drizzle-orm");
 
         const rows = await db
           .select()
@@ -966,23 +1067,42 @@ export const appRouter = router({
           throw new TRPCError({ code: "FORBIDDEN", message: "처리 권한이 없습니다." });
         }
 
-        if (input.positionId !== null) {
-          const orgChart = post.post.orgChart;
-          if (!Array.isArray(orgChart)) {
-            throw new TRPCError({ code: "BAD_REQUEST", message: "이 글에는 조직도가 없습니다." });
-          }
-          const position = orgChart.find((p) => p.id === input.positionId);
-          if (!position) {
-            throw new TRPCError({ code: "BAD_REQUEST", message: "존재하지 않는 직책입니다." });
-          }
-          // 정원 검증: 거절 제외 + 현재 건 제외, 같은 직책 배치 수 < capacity
-          const occupants = await db
+        // 배치 해제는 검증 없이 처리
+        if (input.positionId === null) {
+          await db
+            .update(applications)
+            .set({ assignedPositionId: null })
+            .where(eq(applications.id, input.applicationId));
+          return { success: true };
+        }
+
+        // 거절된 지원자는 직책에 배치할 수 없다
+        if (app.status === "거절") {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "거절된 지원자는 직책에 배치할 수 없습니다." });
+        }
+
+        const orgChart = post.post.orgChart;
+        if (!Array.isArray(orgChart)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "이 글에는 조직도가 없습니다." });
+        }
+        const position = orgChart.find((p) => p.id === input.positionId);
+        if (!position) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "존재하지 않는 직책입니다." });
+        }
+        const positionId = input.positionId;
+
+        // 정원 검증과 배치를 한 트랜잭션에서 직책 단위 advisory lock 으로 직렬화한다
+        // (동시 배치 요청이 같은 정원을 함께 통과해 초과 배치되는 race 방지).
+        await db.transaction(async (tx) => {
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(${app.postId}, hashtext(${positionId}))`);
+          // 정원: 거절 제외 + 현재 건 제외, 같은 직책 배치 수 < capacity
+          const occupants = await tx
             .select({ id: applications.id })
             .from(applications)
             .where(
               and(
                 eq(applications.postId, app.postId),
-                eq(applications.assignedPositionId, input.positionId),
+                eq(applications.assignedPositionId, positionId),
                 ne(applications.status, "거절"),
                 ne(applications.id, input.applicationId)
               )
@@ -993,12 +1113,11 @@ export const appRouter = router({
               message: `직책 정원(${position.capacity}명)을 초과했습니다.`,
             });
           }
-        }
-
-        await db
-          .update(applications)
-          .set({ assignedPositionId: input.positionId })
-          .where(eq(applications.id, input.applicationId));
+          await tx
+            .update(applications)
+            .set({ assignedPositionId: positionId })
+            .where(eq(applications.id, input.applicationId));
+        });
         return { success: true };
       }),
   }),
