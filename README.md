@@ -26,13 +26,13 @@
 
 | 영역 | 기술 |
 |---|---|
-| **프론트엔드** | React 19.2, Vite 7, wouter (라우팅), Tailwind CSS 4 + shadcn/ui (40+ Radix 컴포넌트), Framer Motion, React Hook Form + Zod, Recharts (지원자 통계) |
+| **프론트엔드** | React 19.2, Vite 7, wouter (라우팅), Tailwind CSS 4 + shadcn/ui (40+ Radix 컴포넌트), Framer Motion, React Hook Form + Zod, Recharts (지원자 통계), @dnd-kit/core (조직도 빌더 드래그) |
 | **상태 관리** | tRPC + React Query (서버 상태), React Context (테마) |
 | **백엔드** | Express 4, tRPC 11, Drizzle ORM, **Resend API (우선) + Nodemailer (SMTP 폴백)**, jose (JWT) |
 | **인증** | Kakao OAuth 2.0 + HttpOnly 쿠키 + JWT (1년 단일; Access/Refresh 분리 예정) + 학교 이메일 인증 (6자리 코드, SHA-256 해시) |
 | **데이터베이스** | PostgreSQL (21개 테이블) |
 | **이미지 저장소** | Cloudinary |
-| **테스트** | Vitest (37 케이스 — 권한 회귀·검증 토큰·rate limit 등) |
+| **테스트** | Vitest (50 케이스 — 권한 회귀·검증 토큰·rate limit·조직도 privacy 게이팅 등) |
 | **패키지 매니저** | pnpm 10.4.1 |
 | **빌드 도구** | esbuild (서버), Vite (클라이언트), cross-env (Windows 호환) |
 | **배포** | Render.com |
@@ -48,7 +48,7 @@ hufs-global-community/
 │   │   ├── App.tsx              # 라우터 정의 + OnboardingGuard + Disabled 차단
 │   │   ├── pages/               # 14개 페이지 (아래 "프론트엔드 페이지" 표 참조)
 │   │   ├── pages/onboarding/    # Email / Verify / Profile (3단계 가입)
-│   │   ├── components/          # Logo (부엉이), Navbar, PostCard, MessageModal, ReportDialog 등
+│   │   ├── components/          # Logo, Navbar, PostCard, MessageModal, ReportDialog, orgchart/ (조직도 빌더·트리·다이어그램·캔버스) 등
 │   │   ├── components/ui/       # shadcn/ui 컴포넌트 (40+)
 │   │   ├── lib/                 # tRPC 클라이언트, 유틸
 │   │   ├── contexts/            # ThemeContext (다크모드)
@@ -140,12 +140,13 @@ hufs-global-community/
 
 ### posts / comments / likes / bookmarks
 - 게시글·댓글·반응 테이블
-- `posts` 신규 컬럼: `formSchema` (JSONB, 커스텀 폼 빌더), `hasInterview` (면접 단계), `groupId` (그룹 연동)
+- `posts` 신규 컬럼: `formSchema` (JSONB, 커스텀 폼), `hasInterview` (면접 단계), `groupId` (그룹 연동), **`orgChart` (JSONB, 모집 직책 조직도), `orgChartSettings` (JSONB, 조직도 레이아웃·간격)**
 
 ### applications — 모집 신청
 - `(postId, applicantId)` UNIQUE 로 중복 신청 차단
 - status: `대기중` / `1차합격` / `수락` / `거절` (4단계)
-- `answers` (JSONB, 커스텀 폼 응답), `rejectReason` (text, 거절 사유)
+- `answers` (JSONB, 폼 응답), `rejectReason` (text, 거절 사유)
+- **조직도 컬럼**: `hopedPositionId`/`assignedPositionId` (지원자 희망 직책 / 작성자 확정 배치), `publicContactConsent`/`publicContact` (공개 조직도 연락처 공개 동의 + 내용)
 
 ### messages — 1:1 쪽지
 - senderId, receiverId, postId(optional), content, isRead
@@ -209,7 +210,7 @@ groups ─┬─ 1:N → groupRoles, groupMembers, groupAnnouncements, groupChat
 
 ### `post`
 - `list` / `get` (조회수 자동 증가) / `incrementView`
-- `create` / `update` / `delete` — 작성자 또는 관리자만
+- `create` / `update` / `delete` — 작성자 또는 관리자만 (**조직도 `orgChart`·`orgChartSettings` 포함**)
 - `myPosts` / `myBookmarks` / `getByAuthorId` (특정 사용자 글)
 - `getAllKeywords` — 키워드 자동완성용
 - `recommended` — **프로필 키워드 ↔ 게시글 키워드 교집합 기반 추천 (차단 사용자 제외)**
@@ -219,9 +220,12 @@ groups ─┬─ 1:N → groupRoles, groupMembers, groupAnnouncements, groupChat
 - `list` / `create` / `delete`
 
 ### `application`
-- `submit` — 중복·본인 글 차단, 커스텀 폼 응답(`answers`) 지원
+- `submit` — 중복·본인 글 차단, 커스텀 폼 응답(`answers`), **희망 직책·연락처 공개 동의 수집**
 - `checkMyApplication` / `listByPost` / `listByUser`
 - `updateStatus` — `1차합격` / `수락` / `거절` + `rejectReason`
+- **`assignPosition`** — 지원자를 조직도 직책에 배치 (정원 검증·거절자 차단·동시배치 advisory lock)
+- **`orgChartMembers`** *(public)* — 공개 조직도용 직책별 수락 멤버 (동의자만 연락처, 서버 게이팅)
+- **`setPublicConsent`** — 본인 연락처 공개 동의 설정/철회
 
 ### `calendar` *(신규)*
 - `list` — 학사일정 + 공휴일 + 개인 일정 + 북마크/신청 글 마감일 통합
@@ -297,10 +301,10 @@ groups ─┬─ 1:N → groupRoles, groupMembers, groupAnnouncements, groupChat
 |---|---|---|
 | `/` | Home | 4슬라이드 자동 캐러셀 배너(외대 정보 중심) + 카테고리별 최신글 + 개인화 추천 |
 | `/board` | Board | 24개/페이지, 카테고리 · 검색 · 정렬 · 상태 필터 |
-| `/post/new` | PostForm | 게시글 작성 (커스텀 폼 빌더 포함, verified 필요) |
-| `/post/:id` | PostDetail | 신청, 댓글, 쪽지, 차단·신고, 연동 그룹 일정 표시 |
+| `/post/new` | PostForm | 게시글 작성 — 커스텀 폼 빌더 + **조직도 빌더**(색·간격·드래그·자유배치), verified 필요 |
+| `/post/:id` | PostDetail | 신청, 댓글, 쪽지, 차단·신고, 연동 그룹 일정, **공개 조직도 다이어그램** |
 | `/post/:id/edit` | PostForm | 게시글 수정 |
-| `/post/:id/manage` | **PostManage** *(신규)* | 지원자 통계 대시보드(Recharts) + 1차합격·수락·거절 처리 |
+| `/post/:id/manage` | **PostManage** *(신규)* | 지원자 통계(Recharts) + 1차합격·수락·거절 + **조직도 배치 보드** |
 | `/profile` | Profile | 학과 · 학년 · 소개 · 키워드, 가입 정보 읽기 전용 카드 |
 | `/user/:id` | **UserProfile** *(신규)* | 타 사용자 프로필 + 메시지 보내기 |
 | `/mypage` | MyPage | 내 글 / 신청 / 북마크 탭, 학교 인증 배지, 학과·학번 표시 |
@@ -342,6 +346,11 @@ groups ─┬─ 1:N → groupRoles, groupMembers, groupAnnouncements, groupChat
 12. **지원자 통계 대시보드** — 모집글 작성자가 Recharts 기반 BarChart·PieChart 로 지원 현황 확인
 13. **관리자 기능** — 사용자 목록·삭제, 계정 정지·복구, 신고 처리, SMTP/Resend 상태 확인
 14. **검증 (3중 방어)** — 클라이언트(React Hook Form + Zod) / 서버(tRPC input + Zod) / DB(constraints)
+15. **모집 조직도 (org-chart)** — 모집 직책을 계층 조직도로 구성하고 지원자를 직책에 배치해 한눈에 관리
+    - 작성자 빌더: 직책 **색상 · 박스 간격 · 드래그 재배치(@dnd-kit) · 자동/자유 배치**(좌표 캔버스 + SVG 점선 연결, fit-to-width)
+    - 공개 글에 조직도 다이어그램 표시 (직책 클릭 → 배치된 멤버)
+    - 연락처 공개는 **본인 동의 시에만** (privacy-by-default, 서버 게이팅) — 지원 시 수집 + 내 신청 내역에서 철회
+    - 합격(수락) 멤버 자동 배치 + 직책별 정원/충원 현황, 정원 초과·거절자 배치 방지
 
 ---
 
@@ -408,7 +417,7 @@ pnpm run dev          # 개발 서버(프론트+백) 실행
 pnpm run db:push       # = drizzle-kit generate && drizzle-kit migrate
 ```
 
-> 수동 SQL 참고: 인증 시스템 재설계의 첫 시안은 [`drizzle/_archive/0005_auth_redesign_REFERENCE.sql`](drizzle/_archive/0005_auth_redesign_REFERENCE.sql) 에 보존되어 있습니다. drizzle-kit 흐름과 분리되어 직접 실행되지 않습니다.
+> 수동 SQL 참고: 마이그레이션은 **0004 에서 동결**되어 있어, 이후 스키마 변경은 `_archive/*_REFERENCE.sql` 로 수동 적용합니다 (drizzle-kit generate 사용 시 메타 불일치로 깨짐). 인증 재설계 시안 [`0005_auth_redesign_REFERENCE.sql`](drizzle/_archive/0005_auth_redesign_REFERENCE.sql), **조직도 컬럼 [`0006_org_chart_columns_REFERENCE.sql`](drizzle/_archive/0006_org_chart_columns_REFERENCE.sql)** 참조.
 
 ### 시드 (데이터)
 학과 마스터 같은 정적 데이터 적용:
